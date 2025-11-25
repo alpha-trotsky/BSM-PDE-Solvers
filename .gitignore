@@ -1,0 +1,11 @@
+# macOS system files
+.DS_Store
+
+# LaTeX build files
+*.aux
+*.log
+*.fls
+*.fdb_latexmk
+*.out
+*.toc
+*.synctex.gz
