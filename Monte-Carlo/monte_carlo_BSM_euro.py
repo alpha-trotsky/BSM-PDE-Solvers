@@ -71,7 +71,7 @@ def bsm_call_price(S, K, T, r, sigma):
 
 C_true = bsm_call_price(S_0, K, T, r, sigma)
 
-N_paths_list = [100, 1000, 5000, 10000, 50000, 100000, 500000, 1000000]
+N_paths_list = [100, 500, 1000, 5000, 10000, 50000, 100000, 500000, 1000000]
 def convergence_analysis(S_0, K, T, r, sigma, N_steps, N_paths_list):
     errors = []
     estimates = []
