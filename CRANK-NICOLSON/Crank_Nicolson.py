@@ -97,11 +97,11 @@ def crank_nicolson_bs(
         V[-1, :] = 0.0
 
     # ----- Crank–Nicolson coefficients -----
-    j = np.arange(0, n_space + 1)
+    S = S_vals
+    alpha = 0.25 * dt * ( (sigma**2) * (S**2) / dS**2 - r * S / dS )
+    beta  = -0.5 * dt * ( (sigma**2) * (S**2) / dS**2 + r )
+    gamma = 0.25 * dt * ( (sigma**2) * (S**2) / dS**2 + r * S / dS )
 
-    alpha = 0.25 * dt * ((sigma ** 2) * (j ** 2) - r * j)
-    beta  = -0.5 * dt * ((sigma ** 2) * (j ** 2) + r)
-    gamma = 0.25 * dt * ((sigma ** 2) * (j ** 2) + r * j)
 
     # interior nodes: j = 1, ..., M-1
     # Left-hand (matrix A) and right-hand (matrix B) operators:
