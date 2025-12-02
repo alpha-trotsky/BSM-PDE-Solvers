@@ -4,11 +4,9 @@ from scipy.sparse import diags
 from scipy.sparse.linalg import spsolve
 from scipy.stats import norm
 import matplotlib.pyplot as plt
+plt.rcParams["font.family"] = "serif"
+plt.rcParams["font.serif"] = ["Times New Roman"]
 
-
-# ----------------------------------------------------------------------
-# Crank–Nicolson finite-difference solver for Black–Scholes
-# ----------------------------------------------------------------------
 def crank_nicolson_bs(
     option_type,
     strike,
@@ -248,7 +246,7 @@ if __name__ == "__main__":
     K = 100.0
     sigma = 0.2
     r = 0.1
-    T = 10
+    T = 100
     S0 = 100.0
     option_type = "put"   # or "call"
 
