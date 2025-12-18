@@ -1,0 +1,238 @@
+\documentclass{article}
+\usepackage{graphicx} % Required for inserting images
+\usepackage{amsmath}
+\usepackage[margin=0.75in]{geometry}
+
+\title{Using Fourier Spectral Methods to Solve the EU BSM PDE}
+\author{Samuel Zanbilowicz}
+\date{November 2025}
+
+\begin{document}
+
+\maketitle
+
+\section{What is the BSM PDE in Our Context}
+The BSM PDE: 
+\[
+\frac{\partial V}{\partial t}
+\;+\;
+\frac{1}{2}\,\sigma^{2} S^{2}\,\frac{\partial^{2} V}{\partial S^{2}}
+\;+\;
+r S\,\frac{\partial V}{\partial S}
+\;-\;
+rV
+\;=\; 0.
+\]
+
+\noindent\\So basically, the BSM PDE describes a reasonable price for an option. 
+In English, this means what a reasonable price would be to price a contract 
+that gives someone the right to purchase a stock for a set designated price. 
+\noindent\\Think of it this way: if you had a stock that you were interested in buying 
+but you only wanted to purchase it at a certain value—let's pick \$50. 
+Right now, you are saying, “I want to buy this stock for \$50.” What the 
+contract (or option) allows you to do is put the risk of the stock onto the 
+contractor. The deal now says: “Ok Mr. Contractor, I will pay you a fee so 
+that at the end of a term (let's say 30 days) I want to buy the stock for 
+\$50.” 
+\noindent\\So how do people profit or lose in this system? You would profit if after 
+30 days the stock was worth more than \$50. Let's say the stock grew to 
+\$100—now your contract says you can buy the stock for \$50, so you can buy 
+a \$100 stock for only \$50. That’s \$50 profit!  
+\noindent\\But on the flip side, let's say the stock value dropped to \$25. Your 
+contract says you can buy the stock for \$50, but since the stock is only 
+worth \$25, of course you won't buy it, and you'll lose the money you spent 
+on the contract, while the contractor pockets a good decision.
+\noindent\\This is a cool gamble, but the contract should cost some money—otherwise 
+what would incentivize the contractor to take the risk? How much should 
+they price the contract? Well, it probably depends on the likelihood that 
+they make money. If it's guaranteed to make them money, they’re happy to 
+sell the option. If it's likely to lose them money, they’ll price it 
+higher so they have some coverage.
+\noindent\\The BSM equation evaluates what this contract should be priced at. It 
+considers several factors that influence the probability distribution of 
+future stock prices:
+
+\noindent\\And in the end it must satisfy the ultimate condition:
+$V(S,t) = \text{max}(S-k, 0)$, where $K$ is the strike price. This makes sense because 
+ultimately you can buy the stock at $S_T$ and sell it at K. 
+
+\begin{itemize}
+    \item $S$: the current price of the stock before you sign the deal
+    \item $K$: the strike price — what you’re willing to pay at maturity (here \$50)
+    \item $T$: time to maturity — at this time, the contract executes
+    \item $r$: the risk-free interest rate — essentially the guaranteed rate of return on a risk-free investment
+    \item $\sigma$: the volatility — a measure of how much the stock fluctuates; treated as constant in BSM
+\end{itemize}
+
+\noindent\\It is also important to know that it is a backwards PDE meaning we solve it from 
+t=T to t=0 NOT from t=0 to t=T.
+
+\section{Fourier Spectral Methods}
+\label{FSM}
+Fourier sprectral methods (FSM) are a common form of methods used to numerically
+solve PDE's. In general, tranforming a PDE into Fourier space is benicifical
+as it simplifies derivitives into simple multiplication, and it even decouples
+PDE's into simple ODE's. This section will outline how this works.
+
+\subsection{Spatial to Fourier Domain Expansion}
+
+\noindent\\Here, lets denote $u(x,t)$ as the solution to a PDE (later we'll Apply
+these concepts to the actual BSM PDE). Here, $u(x,t)$ is a function that takes in
+a spatial and a temporal independent variable. We define that $u(x,t)$ is only defined
+on the interval $[-L,L]$. Fourier begins by expanding $u$ using a common discrete Fourier
+Fourier series:
+\[
+u(x,t)
+=
+\sum_{k=-N/2}^{N/2 - 1}
+\hat{u}(k,t)\, e^{ikx},
+\]
+Moving forward, we will denote the Fourier transformation (or in this case Fourier
+expansion) of functions with the "hat" symbol. Now, $\hat{u}(k,t)$ is reprsentative of 
+the Fourier coefficients of that describe the amplitude of each frequency $k$, and
+N is the discrete number of spatial points (grid points). Due to the nature of the
+Fourier series, this expansion is exact for periodic function, and exponentially
+accurate for "sufficiently smooth" functions (we will ensure that our functions are
+sufficiently smooth).
+
+\subsection{Derivitives in Fourier Space}
+\label{Ders_in_F}
+As mentioned, a fundemental property of the Fourier space is its ability to turn
+derivitievs into algebraic equivalents. Let's first investigate the basis function
+$e^{ikx}$:
+\[
+\frac{\partial}{\partial x} e^{ikx} = ik\,e^{ikx},
+\qquad
+\frac{\partial^{2}}{\partial x^{2}} e^{ikx} = -k^{2} e^{ikx}.
+\]
+Here, it can be seen that applying a derivitive in spatial domain is
+equivalent to multiplyling by factors of $ik$ in Fourier space. applying
+this derivitive principal to $u$ results in each Fourier coefficient being
+multiplied by $ik$ or $-k^2$. This concept can be written mathematically: 
+If $\mathcal{F}\{u\}(k) = \hat{u}(k)$ then
+\[
+\mathcal{F}\{u_{x}\}(k) = ik\,\hat{u}(k),
+\qquad
+\mathcal{F}\{u_{xx}\}(k) = -k^{2}\hat{u}(k).
+\]
+Now a once differntial equation can now be manipulated purely algebraically.
+
+\subsection{Transforming the PDE}
+Let's begin by considering a PDE of the form: $\frac{\partial u}{\partial t} = \mathcal{L}(u)$. Where 
+we take $\mathcal{L}$ as a linear differential operator with respect to $x$(this will become useful in 
+the context of $\mathcal{F}$). Therefore the Fourier transfrom of this PDE will be:
+\[
+\hat{u}_{t}(k,t)
+=
+\widehat{\mathcal{L}(u)}(k,t),
+\]
+Leveraging the property of derivitves found in \ref{Ders_in_F}, the RHS of the equation can be
+rewritten as:
+\[
+\hat{u}_{t}(k,t) = \lambda(k)\,\hat{u}(k,t).
+\]
+Where $\lambda(k)$ is a function of $k$. Now, it is clear to see that the Original
+PDE has been decoupled into isolated ODE's (one for each Fourier mode; or each frequency).
+
+\subsection{Exact Time Integration: Superior to Time Stepping}
+The ODE $\hat{u}_t = \lambda(k)\hat{u}$ is known to have analytial solutions of the form 
+$\hat{u}(k,t) = \hat{u}(k,t_0)e^{\lambda(k)(t-t_0)}$. Note that this ODE is
+the foundation of each of the decoupled ODE's for each Fourier mode as explained above.
+Becuase each of these ODE's have analytical solutions, the need for a time step (eg. in Euler 
+methods) is completely eliminated. Because of this, accumulated time-integration error is 
+not a factor in FSM.  
+
+\noindent\\The final step of FSM occurs when each Fourier coeffiecent has been obtained,
+now, the inverse Fourier transform is applied to bring solutions back into the
+original spatial domain:
+\[
+u(x,t) = \mathcal{F}^{-1}\{\hat{u}(k,t)\}.
+\]
+
+\section{Applying Fourier Spectral Methods to the BSM PDE}
+We begin to apply FSM to the BSM PDE with the the terminal maturity condition: 
+\[
+V_{t}
+\;+\;
+\frac{1}{2}\sigma^{2} S^{2} V_{SS}
+\;+\;
+r S V_{S}
+\;-\;
+rV
+= 0.
+\]
+In its current state, the BSM PDE is defined on an unbounded domain 
+$S \in (0,\infty)$, and its coefficients are dependent on $S$ which makes
+it unsuitable for directly applying the FSM as done in section \ref{FSM}. 
+To overcome this issue, the equation must first be converted to the suitable 
+ form, this is done in the following subsection.
+
+\subsection{Log-Price Transformation}
+To convert the PDE into a suitable form with coefficents not dependent on S, 
+we make the following change of variables: $x = \ln{S}$ and $u(x,t) = V(e^x,t)$.
+This is a standard transformation, and results in the following derivitives:
+\[
+V_{S} = \frac{1}{S} u_{x},
+\qquad
+V_{SS} = \frac{1}{S^{2}}(u_{xx} - u_{x}).
+\]
+This updated values are then substituted back into the default PDE as:
+\[
+u_t = au_{xx}+bu_x-ru
+\]
+where $a = \frac{1}{2}\sigma^2$ and $b = r-\frac{1}{2}\sigma^2$ are defined 
+for convenience. These logarithmic substitutions have now successfully 
+fomratted the BSM PDE with constant coefficients; allowing it to be represented
+with FSM.
+\noindent\\The end condition is also updated to be: $u(x,T) = \text{max}(e^x - K,0)$.
+
+\subsection{Applying the Fourier Transform the BSM PDE}
+The Fourier transform of the log-price updated BSM PDE is taken in terms of x as:
+\[
+\mathcal{F}\{u_{t}\} = \hat{u}_{t},
+\qquad
+\mathcal{F}\{u_{x}\} = -ik\hat{u},
+\qquad
+\mathcal{F}\{u_{xx}\} = k^2\hat{u}_{t}
+\]
+These can then be substituted back into the BSM PDE to give:
+\[
+\hat{u}_{t}(k,t)
+=
+\left( -a k^{2} + i b k - r \right)\hat{u}(k,t).
+\]
+Note that this has become an independent (decoupled) ODE for each Fourier 
+mode ($k$) as was intended.
+
+\subsection{European Model Backwards Time Evolution and Algorithm}
+Due to the nature of the European variation of the BSM PDE, it is 
+evaluated backwards from the given strike time $t=T$ to $t=0$:
+\[
+\hat{u}(k,0)
+=
+\hat{u}(k,T)\,
+e^{\,(-a k^{2} + i b k - r)(0 - T)}
+\]
+With this form, the algorithm (written in Python) used to numerically evaluate each the PDE 
+follows these steps:
+\begin{enumerate}
+    \item Calculate the log-space $u(x,T)$
+    \item Take the Fourier transform: $\hat{u}(k,T)$ using Python's FFT
+    \item Multiply each Fourier coefficient by the exponential 
+    factor $e^{\lambda(k)(-T)}$, where $\lambda(k) = -ak^2+ibk-r$
+    \item Use Python's inverse FFT to convert back to the $x$ domain
+    and obtain $u(x,0)$
+    \item Undo the logarithmic change of variables to convert back to $V(S,0)$
+    using $S=e^x$
+\end{enumerate}
+This final $V(S,0)$ is the final dictated price of option as indicated by the BSM equation
+
+\subsection{Domain Truncation}
+As mentioned, FSM assumes a periodic function over a discrete domain. Since 
+of course option values are not simply periodic, a domain defined as 
+$[-x_{min},x_{max}]$ and is selected to be wide enough such that the value at
+boundaries is negligable ($x_{min} \rightarrow 0$, and $x_{max} \approx linear$).
+Succinctly, the original domain $S \in (0,\infty)$ which becomes $x \in (\infty,\infty)$ 
+in Fourier space is then truncated to $x \in (x_{min},x_{max})$.
+
+\end{document}
