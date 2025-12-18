@@ -1,17 +1,18 @@
 import numpy as np 
 import matplotlib.pyplot as plt
 from scipy.stats import norm
-
+#### ADDDDD HISTOGRAM 
 #BSM inputs 
 S_0 = 100 #Current Stock Price
 K = 110 #Strike Price 
 T = 1 #Time to Maturity, in years 
 
 r = 0.03 #risk-free interest rate 
-sigma = 0.2 #volatility of the stock, annualized 
+sigma = 0.8 #volatility of the stock, annualized 
 N_steps = 252 # number of steps 
-N_paths = 100000 # number of runs
-paths_graphed = 1000 #number of price paths graphed 
+N_paths = 10000 # number of runs
+paths_graphed = 10000 #number of price paths graphed 
+
 
 #Monte-Carlo simulation of the stock price based on the BSM assumptions
 def simulate_stock_price(S_0, T, N_paths, N_steps, r, sigma, paths_graphed):
@@ -70,6 +71,7 @@ def bsm_call_price(S, K, T, r, sigma):
     return call_price
 
 C_true = bsm_call_price(S_0, K, T, r, sigma)
+print(f"Analytical BSM Call Price: {C_true}")
 
 N_paths_list = [100, 500, 1000, 5000, 10000, 50000, 100000, 500000, 1000000]
 def convergence_analysis(S_0, K, T, r, sigma, N_steps, N_paths_list):

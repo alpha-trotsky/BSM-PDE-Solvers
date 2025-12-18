@@ -246,9 +246,11 @@ if __name__ == "__main__":
     K = 100.0
     sigma = 0.2
     r = 0.1
-    T = 100
+    T = 1
     S0 = 100.0
     option_type = "put"   # or "call"
+    n_space=200,
+    n_time=300,
 
     # solve PDE with Crank–Nicolson
     grid_df = crank_nicolson_bs(
@@ -257,8 +259,8 @@ if __name__ == "__main__":
         maturity=T,
         sigma=sigma,
         r=r,
-        n_space=200,
-        n_time=300,
+        n_space=n_space,
+        n_time=n_time,
     )
 
     # interpolate fair price at S0, t=0

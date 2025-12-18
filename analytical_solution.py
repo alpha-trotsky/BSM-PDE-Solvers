@@ -67,5 +67,3 @@ def implied_volatility_BSM(S, K, T, r, price, option_type):
     r = np.asarray(r)
     option_type = option_type.lower()
 
-
-    return IV
