@@ -13,8 +13,8 @@ def crank_nicolson_bs(
     maturity,
     sigma,
     r,
-    n_space=200,
-    n_time=300,
+    n_space,
+    n_time,
     S_min=None,
     S_max=None,
 ):
@@ -236,7 +236,277 @@ def plot_cn_vs_bs_t0(option_df, K, T, r, sigma, option_type, S0=None):
     plt.legend()
     plt.tight_layout()
     plt.show()
+# ---------------------------- CONVERGENCE ANALYSIS ------------------------------------------
+from time import perf_counter
 
+def cn_convergence_analysis(
+    option_type, S0, K, T, r, sigma,
+    n_space_list,
+    n_time_rule=lambda M: int(1.5*M),   # couple N to M by default
+    repeats=3,
+    warmup=True,
+    S_min=None,
+    S_max=None,
+):
+    """
+    Returns:
+        M_arr      : (m,)  spatial steps (n_space)
+        N_arr      : (m,)  time steps used
+        times      : (m,)  seconds (median over repeats)
+        errors     : (m,)  abs error vs BS truth at (S0, t=0)
+        estimates  : (m,)  CN price at (S0, t=0) (median over repeats)
+    """
+    true_price = black_scholes_price(S0, K, T, r, sigma, option_type=option_type)
+
+    # Warmup to reduce first-run timing noise
+    if warmup:
+        _ = crank_nicolson_bs(
+            option_type=option_type, strike=K, maturity=T, sigma=sigma, r=r,
+            n_space=max(50, int(n_space_list[0])), n_time=max(50, int(n_time_rule(n_space_list[0]))),
+            S_min=S_min, S_max=S_max
+        )
+
+    M_out, N_out, times, errors, estimates = [], [], [], [], []
+
+    for M in n_space_list:
+        N = int(n_time_rule(M))
+        run_times, run_estimates = [], []
+
+        for _ in range(repeats):
+            t0 = perf_counter()
+
+            grid_df = crank_nicolson_bs(
+                option_type=option_type,
+                strike=K,
+                maturity=T,
+                sigma=sigma,
+                r=r,
+                n_space=int(M),
+                n_time=int(N),
+                S_min=S_min,
+                S_max=S_max,
+            )
+            est = interpolate_price(grid_df, S0)
+
+            t1 = perf_counter()
+
+            run_times.append(t1 - t0)
+            run_estimates.append(est)
+
+        t_med = float(np.median(run_times))
+        est_med = float(np.median(run_estimates))
+
+        M_out.append(float(M))
+        N_out.append(float(N))
+        times.append(t_med)
+        estimates.append(est_med)
+        errors.append(abs(est_med - true_price))
+
+    return (
+        np.array(M_out),
+        np.array(N_out),
+        np.array(times),
+        np.array(errors),
+        np.array(estimates),
+    )
+
+# Plotting Convergence 
+
+def plot_convergence(M_arr, times, errors, title_prefix="CN Convergence"):
+    # Error vs steps
+    plt.figure(figsize=(7,5))
+    plt.loglog(M_arr, errors, marker="o")
+    plt.xlabel("n_space (M)")
+    plt.ylabel("Absolute error at (S0,t=0)")
+    plt.title(f"{title_prefix}: error vs n_space")
+    plt.grid(True, which="both", alpha=0.3)
+    plt.tight_layout()
+    plt.show()
+
+    # Error vs time
+    plt.figure(figsize=(7,5))
+    plt.loglog(times, errors, marker="o")
+    plt.xlabel("Runtime (seconds)")
+    plt.ylabel("Absolute error at (S0,t=0)")
+    plt.title(f"{title_prefix}: error vs runtime")
+    plt.grid(True, which="both", alpha=0.3)
+    plt.tight_layout()
+    plt.show()
+
+#-------------------------COMPUTING GREEKS------------------------------
+
+import numpy as np
+import matplotlib.pyplot as plt
+from scipy.stats import norm
+
+# -----------------------------
+# Closed-form BS Greeks (arrays)
+# -----------------------------
+def bs_greeks_arrays(S_grid, K, T, r, sigma, option_type="call"):
+    S = np.asarray(S_grid, dtype=float)
+    option_type = option_type.lower()
+
+    d1 = (np.log(S / K) + (r + 0.5 * sigma**2) * T) / (sigma * np.sqrt(T))
+    pdf = norm.pdf(d1)
+
+    if option_type == "call":
+        delta = norm.cdf(d1)
+    else:  # put
+        delta = norm.cdf(d1) - 1.0
+
+    gamma = pdf / (S * sigma * np.sqrt(T))
+    vega  = S * pdf * np.sqrt(T)  # per 1.0 vol (not per 1%)
+    return delta, gamma, vega
+
+
+# ------------------------------------------
+# CN Greeks vs S from the t=0 price slice
+# ------------------------------------------
+def cn_price_t0_curve(option_type, K, T, r, sigma, n_space, n_time, S_min, S_max):
+    """
+    Returns:
+        S_grid (M+1,), V0 (M+1,) where V0 is CN price at t=0 on S_grid
+    """
+    option_df = crank_nicolson_bs(
+        option_type=option_type,
+        strike=K,
+        maturity=T,
+        sigma=sigma,
+        r=r,
+        n_space=int(n_space),
+        n_time=int(n_time),
+        S_min=float(S_min),
+        S_max=float(S_max),
+    )
+    S_grid = option_df.index.values.astype(float)
+    V0 = option_df.iloc[:, 0].values.astype(float)  # t=0 column
+    return S_grid, V0
+
+
+def greeks_from_price_curve(S_grid, V0):
+    """
+    Central-difference delta/gamma across the grid.
+    Uses np.gradient which handles edges gracefully and is 2nd order in interior.
+    Returns:
+        delta (M+1,), gamma (M+1,)
+    """
+    S = np.asarray(S_grid, dtype=float)
+    V = np.asarray(V0, dtype=float)
+
+    # First derivative dV/dS
+    delta = np.gradient(V, S, edge_order=2)
+    # Second derivative d^2V/dS^2
+    gamma = np.gradient(delta, S, edge_order=2)
+    return delta, gamma
+
+
+def cn_greeks_arrays_vs_S(
+    option_type, K, T, r, sigma,
+    n_space, n_time,
+    S_min, S_max,
+    vol_bump=1e-3
+):
+    """
+    Compute CN-based Greeks arrays vs S on the CN grid:
+      - delta, gamma from spatial derivatives of V(S, t=0)
+      - vega via bump-and-reprice in sigma on the same (S_min,S_max,n_space,n_time)
+
+    Returns:
+      S_grid, delta, gamma, vega
+    """
+    # Base solve -> V0(S)
+    S_grid, V0 = cn_price_t0_curve(option_type, K, T, r, sigma, n_space, n_time, S_min, S_max)
+    delta, gamma = greeks_from_price_curve(S_grid, V0)
+
+    # Vega requires two additional PDE solves
+    S_up, V0_up = cn_price_t0_curve(option_type, K, T, r, sigma + vol_bump, n_space, n_time, S_min, S_max)
+    S_dn, V0_dn = cn_price_t0_curve(option_type, K, T, r, sigma - vol_bump, n_space, n_time, S_min, S_max)
+
+    # Sanity: grids should match (they will with same params)
+    if not (np.allclose(S_grid, S_up) and np.allclose(S_grid, S_dn)):
+        raise RuntimeError("CN grids for sigma±bump do not match. Ensure identical S_min/S_max/n_space.")
+
+    vega = (V0_up - V0_dn) / (2.0 * vol_bump)
+    return S_grid, delta, gamma, vega
+
+
+# ------------------------------------------
+# Plot: exact 3-panel style (like your MC fig)
+# ------------------------------------------
+def plot_cn_greeks_vs_bs(
+    option_type, K, T, r, sigma,
+    grid_coarse=(120, 160),
+    grid_fine=(300, 450),
+    S_min=None,
+    S_max=None,
+    vol_bump=1e-3,
+):
+    """
+    Produces 3-panel figure:
+      Delta vs S, Gamma vs S, Vega vs S
+    with lines:
+      CN cheap (coarse grid), CN expensive (fine grid), BSM truth
+    """
+    # Choose consistent domain (important for clean overlays)
+    if S_min is None:
+        S_min = K / 5.0
+    if S_max is None:
+        S_max = 4.5 * K
+
+    M_lo, N_lo = grid_coarse
+    M_hi, N_hi = grid_fine
+
+    # CN coarse + fine
+    S_lo, d_lo, g_lo, v_lo = cn_greeks_arrays_vs_S(
+        option_type, K, T, r, sigma, M_lo, N_lo, S_min, S_max, vol_bump=vol_bump
+    )
+    S_hi, d_hi, g_hi, v_hi = cn_greeks_arrays_vs_S(
+        option_type, K, T, r, sigma, M_hi, N_hi, S_min, S_max, vol_bump=vol_bump
+    )
+
+    # BS "truth" evaluated on BOTH grids (so it overlays perfectly)
+    d_bs_lo, g_bs_lo, v_bs_lo = bs_greeks_arrays(S_lo, K, T, r, sigma, option_type=option_type)
+    d_bs_hi, g_bs_hi, v_bs_hi = bs_greeks_arrays(S_hi, K, T, r, sigma, option_type=option_type)
+
+    # ---- Plot in your 3-panel style ----
+    fig, axes = plt.subplots(1, 3, figsize=(16, 6))
+
+    # Delta
+    ax = axes[0]
+    ax.plot(S_lo, d_lo, label=f"CN cheap (M={M_lo}, N={N_lo})")
+    ax.plot(S_hi, d_hi, label=f"CN expensive (M={M_hi}, N={N_hi})")
+    # Plot BS on fine grid so it's smooth
+    ax.plot(S_hi, d_bs_hi, "--", label="BSM truth")
+    ax.set_title("Delta vs S")
+    ax.set_xlabel("S")
+    ax.set_ylabel("Delta")
+    ax.grid(True, alpha=0.3)
+    ax.legend()
+
+    # Gamma
+    ax = axes[1]
+    ax.plot(S_lo, g_lo, label=f"CN cheap (M={M_lo}, N={N_lo})")
+    ax.plot(S_hi, g_hi, label=f"CN expensive (M={M_hi}, N={N_hi})")
+    ax.plot(S_hi, g_bs_hi, "--", label="BSM truth")
+    ax.set_title("Gamma vs S")
+    ax.set_xlabel("S")
+    ax.set_ylabel("Gamma")
+    ax.grid(True, alpha=0.3)
+    ax.legend()
+
+    # Vega
+    ax = axes[2]
+    ax.plot(S_lo, v_lo, label=f"CN cheap (M={M_lo}, N={N_lo})")
+    ax.plot(S_hi, v_hi, label=f"CN expensive (M={M_hi}, N={N_hi})")
+    ax.plot(S_hi, v_bs_hi, "--", label="BSM truth")
+    ax.set_title("Vega vs S")
+    ax.set_xlabel("S")
+    ax.set_ylabel("Vega")
+    ax.grid(True, alpha=0.3)
+    ax.legend()
+
+    plt.tight_layout()
+    plt.show()
 
 
 # ----------------------------------------------------------------------
@@ -244,14 +514,14 @@ def plot_cn_vs_bs_t0(option_df, K, T, r, sigma, option_type, S0=None):
 # ----------------------------------------------------------------------
 if __name__ == "__main__":
     # parameters
-    K = 100.0
+    K = 120.0
     sigma = 0.2
     r = 0.1
     T = 1
     S0 = 100.0
-    option_type = "put"   # or "call"
-    n_space=200,
-    n_time=300,
+    option_type = "call"   # or "call"
+    n_space=200
+    n_time=300
 
     # solve PDE with Crank–Nicolson
     grid_df = crank_nicolson_bs(
@@ -288,4 +558,23 @@ if __name__ == "__main__":
         sigma=sigma,
         option_type=option_type,
         S0=S0,
+    )
+    # Convergence analysis 
+    M_list = [50, 80, 120, 180, 250, 350]
+    M_arr, N_arr, times, errors, estimates = cn_convergence_analysis(
+        option_type, S0, K=K, T=T, r=r, sigma=sigma,
+        n_space_list=M_list,
+        n_time_rule=lambda M: int(1.5*M),
+        repeats=3
+    )
+    plot_convergence(M_arr, times, errors, title_prefix="Crank–Nicolson")
+    # Plot Greeks
+    plot_cn_greeks_vs_bs(
+        option_type=option_type,
+        K=K, T=T, r=r, sigma=sigma,
+        grid_coarse=(120, 160),
+        grid_fine=(300, 450),
+        S_min=None,
+        S_max=None,
+        vol_bump=1e-3,
     )
