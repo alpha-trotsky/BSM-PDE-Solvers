@@ -71,16 +71,16 @@ def bsm_greeks(S, K, tau, r, sigma, option_type="call"):
 
 # ------------------ V(S,t) surface + Greeks plots ------------------
 
-option_type_surface = "call"  # change to "put" if you want
+option_type_surface = "call"  
 
 # grids
-S_min, S_max = 1e-6, 3*K     # you can tweak; 3K is usually a nice window
+S_min, S_max = 1e-6, 3*K     
 nS = 200
 nt = 120
 
 S_grid = np.linspace(S_min, S_max, nS)
 t_grid = np.linspace(0.0, T, nt)          # calendar time from now to maturity
-tau_grid = np.clip(T - t_grid, 1e-6, None) # time-to-maturity (avoid tau=0 in formulas)
+tau_grid = np.clip(T - t_grid, 1e-6, None) # time-to-maturity 
 
 # mesh
 S_mesh, t_mesh = np.meshgrid(S_grid, t_grid)
@@ -90,7 +90,7 @@ tau_mesh = np.clip(T - t_mesh, 1e-6, None)
 V_mesh = bsm_price(S_mesh, K, tau_mesh, r, sigma, option_type=option_type_surface)
 
 # ---- 3D surface for V(S,t)
-from mpl_toolkits.mplot3d import Axes3D  # noqa: F401
+from mpl_toolkits.mplot3d import Axes3D  
 
 fig = plt.figure(figsize=(11, 7))
 ax = fig.add_subplot(111, projection='3d')
