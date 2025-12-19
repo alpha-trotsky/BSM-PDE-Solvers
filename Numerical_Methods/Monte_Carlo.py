@@ -6,7 +6,7 @@ from time import perf_counter
 #### ADDDDD HISTOGRAM 
 #BSM inputs 
 S_0 = 100 #Current Stock Price
-K = 110 #Strike Price 
+K = 100 #Strike Price 
 T = 1 #Time to Maturity, in years 
 
 r = 0.03 #risk-free interest rate 
@@ -288,12 +288,12 @@ def plot_delta_gamma_twin_axis(S_grid, delta, gamma, label="MC"):
     plt.title(f"Delta and Gamma vs S ({label})")
     plt.show()
 
-S_grid = np.linspace(1, 4*K, 40)   
+S_grid = np.linspace(1, 4*K, 10)   
 
 (cheap_curves, expensive_curves, truth_curves) = plot_cheap_vs_expensive_greek_curves(
     S_grid, K, T, r, sigma, N_steps,
     cheap_N=10_000,
-    expensive_N=200_000,   
+    expensive_N=100_000,   
     dS=1.0,
     dSigma=0.01
 )
