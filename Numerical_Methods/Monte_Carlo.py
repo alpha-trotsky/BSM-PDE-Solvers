@@ -33,7 +33,7 @@ def simulate_stock_price(S_0, T, N_paths, N_steps, r, sigma, paths_graphed):
 #Simulation of the Stock Price 
 S_simulated, S_graphed, S_final_simulated = simulate_stock_price(S_0, T, N_paths, N_steps, r, sigma, paths_graphed)
 print(f"mean price: {np.mean(S_final_simulated)}")
-#
+
 #Option Payoff Computation
 def european_option_price_mc(S_final, K):
     call_payoff = np.maximum(S_final - K, 0)
@@ -164,4 +164,143 @@ plt.legend()
 plt.grid(True, which="both", ls="--")
 plt.show()
 
-#------------------Graphing V(s,t) Plots and Greeks------------------
+# --------------- GREEKS CALCULATION -----------------
+# Call Price Function (Easier to Call than the more general european_option_price_mc function)
+# Seed is used for reproducibility and noise control. For price calculations noise cancels out but it completely distorts derivatives (refer to the report for more details)
+def mc_call_price(S0, K, T, r, sigma, N_steps, N_paths, seed=None):
+    if seed is not None:
+        np.random.seed(seed)
+    _, _, S_final = simulate_stock_price(S0, T, N_paths, N_steps, r, sigma, paths_graphed=0)
+    call_payoff = np.maximum(S_final - K, 0.0)
+    return np.exp(-r * T) * np.mean(call_payoff)
+
+def mc_delta_gamma(S0, K, T, r, sigma, N_steps, N_paths, dS=1.0, seed=1234):
+    V0 = mc_call_price(S0,     K, T, r, sigma, N_steps, N_paths, seed=seed)
+    Vp = mc_call_price(S0+dS,  K, T, r, sigma, N_steps, N_paths, seed=seed)
+    Vm = mc_call_price(S0-dS,  K, T, r, sigma, N_steps, N_paths, seed=seed)
+
+    delta = (Vp - Vm) / (2.0 * dS)
+    gamma = (Vp - 2.0 * V0 + Vm) / (dS**2)
+    return delta, gamma
+
+def mc_vega(S0, K, T, r, sigma, N_steps, N_paths, dSigma=0.01, seed=1234):
+    Vp = mc_call_price(S0, K, T, r, sigma + dSigma, N_steps, N_paths, seed=seed)
+    Vm = mc_call_price(S0, K, T, r, sigma - dSigma, N_steps, N_paths, seed=seed)
+    return (Vp - Vm) / (2.0 * dSigma)
+
+
+# Greek Curve Calculation 
+def mc_vega_point(S0, K, T, r, sigma, N_steps, N_paths, dSigma=0.01, seed=1234):
+    return mc_vega(S0, K, T, r, sigma, N_steps, N_paths, dSigma=dSigma, seed=seed)
+
+def mc_delta_gamma_curve(S_grid, K, T, r, sigma, N_steps, N_paths, dS=1.0, base_seed=1234):
+    deltas = np.zeros_like(S_grid, dtype=float)
+    gammas = np.zeros_like(S_grid, dtype=float)
+    for i, S0 in enumerate(S_grid):
+        seed = base_seed + i
+        d, g = mc_delta_gamma(S0, K, T, r, sigma, N_steps, N_paths, dS=dS, seed=seed)
+        deltas[i] = d
+        gammas[i] = g
+    return deltas, gammas
+
+def mc_vega_curve(S_grid, K, T, r, sigma, N_steps, N_paths, dSigma=0.01, base_seed=1234):
+    vegas = np.zeros_like(S_grid, dtype=float)
+    for i, S0 in enumerate(S_grid):
+        seed = base_seed + i
+        vegas[i] = mc_vega_point(S0, K, T, r, sigma, N_steps, N_paths, dSigma=dSigma, seed=seed)
+    return vegas
+
+def bsm_delta_gamma_vega_curve(S_grid, K, T, r, sigma):
+    d1 = (np.log(S_grid / K) + (r + 0.5*sigma**2)*T) / (sigma*np.sqrt(T))
+    delta = norm.cdf(d1)
+    gamma = norm.pdf(d1) / (S_grid * sigma * np.sqrt(T))
+    vega  = S_grid * norm.pdf(d1) * np.sqrt(T)  # per 1.0 vol unit
+    return delta, gamma, vega
+
+# Plotting 3 Graphs: Delta(S), Gamma(S), Vega(S) for a cheap, expensive computation and the "truth" - BSM Greeks
+def plot_cheap_vs_expensive_greek_curves(
+    S_grid, K, T, r, sigma, N_steps,
+    cheap_N=10_000, expensive_N=200_000,
+    dS=1.0, dSigma=0.01,
+    base_seed=1234
+):
+    # MC curves
+    delta_c, gamma_c = mc_delta_gamma_curve(S_grid, K, T, r, sigma, N_steps, cheap_N, dS=dS, base_seed=base_seed)
+    delta_e, gamma_e = mc_delta_gamma_curve(S_grid, K, T, r, sigma, N_steps, expensive_N, dS=dS, base_seed=base_seed)
+
+    vega_c = mc_vega_curve(S_grid, K, T, r, sigma, N_steps, cheap_N, dSigma=dSigma, base_seed=base_seed)
+    vega_e = mc_vega_curve(S_grid, K, T, r, sigma, N_steps, expensive_N, dSigma=dSigma, base_seed=base_seed)
+
+    # Truth
+    delta_t, gamma_t, vega_t = bsm_delta_gamma_vega_curve(S_grid, K, T, r, sigma)
+
+    fig, axes = plt.subplots(1, 3, figsize=(16, 4.8))
+
+    # Delta
+    axes[0].plot(S_grid, delta_c, label=f"MC cheap (N={cheap_N})")
+    axes[0].plot(S_grid, delta_e, label=f"MC expensive (N={expensive_N})")
+    axes[0].plot(S_grid, delta_t, "--", label="BSM truth")
+    axes[0].set_title("Delta vs S")
+    axes[0].set_xlabel("S"); axes[0].set_ylabel("Delta")
+    axes[0].grid(True, ls="--", alpha=0.5); axes[0].legend()
+
+    # Gamma
+    axes[1].plot(S_grid, gamma_c, label=f"MC cheap (N={cheap_N})")
+    axes[1].plot(S_grid, gamma_e, label=f"MC expensive (N={expensive_N})")
+    axes[1].plot(S_grid, gamma_t, "--", label="BSM truth")
+    axes[1].set_title("Gamma vs S")
+    axes[1].set_xlabel("S"); axes[1].set_ylabel("Gamma")
+    axes[1].grid(True, ls="--", alpha=0.5); axes[1].legend()
+
+    # Vega
+    axes[2].plot(S_grid, vega_c, label=f"MC cheap (N={cheap_N})")
+    axes[2].plot(S_grid, vega_e, label=f"MC expensive (N={expensive_N})")
+    axes[2].plot(S_grid, vega_t, "--", label="BSM truth")
+    axes[2].set_title("Vega vs S")
+    axes[2].set_xlabel("S"); axes[2].set_ylabel("Vega")
+    axes[2].grid(True, ls="--", alpha=0.5); axes[2].legend()
+
+    plt.tight_layout()
+    plt.show()
+
+    return (delta_c, gamma_c, vega_c), (delta_e, gamma_e, vega_e), (delta_t, gamma_t, vega_t)
+
+
+# One Combined Plot
+
+def plot_delta_gamma_twin_axis(S_grid, delta, gamma, label="MC"):
+    fig, ax1 = plt.subplots(figsize=(10, 5))
+
+    ax1.plot(S_grid, delta, label=f"{label} Delta")
+    ax1.set_xlabel("S")
+    ax1.set_ylabel("Delta")
+    ax1.grid(True, ls="--", alpha=0.5)
+
+    ax2 = ax1.twinx()
+    ax2.plot(S_grid, gamma, label=f"{label} Gamma")
+    ax2.set_ylabel("Gamma")
+
+    # merge legends
+    lines1, labels1 = ax1.get_legend_handles_labels()
+    lines2, labels2 = ax2.get_legend_handles_labels()
+    ax1.legend(lines1 + lines2, labels1 + labels2, loc="best")
+
+    plt.title(f"Delta and Gamma vs S ({label})")
+    plt.show()
+
+S_grid = np.linspace(1, 4*K, 40)   
+
+(cheap_curves, expensive_curves, truth_curves) = plot_cheap_vs_expensive_greek_curves(
+    S_grid, K, T, r, sigma, N_steps,
+    cheap_N=10_000,
+    expensive_N=200_000,   
+    dS=1.0,
+    dSigma=0.01
+)
+
+delta_c, gamma_c, vega_c = cheap_curves
+delta_e, gamma_e, vega_e = expensive_curves
+delta_t, gamma_t, vega_t = truth_curves
+
+
+plot_delta_gamma_twin_axis(S_grid, delta_e, gamma_e, label="MC expensive")
