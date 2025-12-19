@@ -131,7 +131,7 @@ def black_scholes(S, K, r, sigma, T, option_type='call'):
     return price
 
 
-def convergence_analysis(S, K, r, sigma, T, option_type='call', max_N=200):
+def binomial_convergence_analysis(S, K, r, sigma, T, option_type='call', max_N=200):
     """Analyze how binomial tree converges to Black-Scholes as N increases."""
     bs_price = black_scholes(S, K, r, sigma, T, option_type)
     
@@ -271,5 +271,5 @@ if __name__ == "__main__":
     
     # Error analysis
     error_analysis_table(S, K, r, sigma, T)
-    convergence_analysis(S, K, r, sigma, T, 'call', max_N=200)
+    binomial_convergence_analysis(S, K, r, sigma, T, 'call', max_N=200)
     american_vs_european(S, K, r, sigma, T, N)

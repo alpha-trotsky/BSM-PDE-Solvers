@@ -163,7 +163,8 @@ def black_scholes_price(S, K, T, r, sigma, option_type="call"):
     else:
         raise ValueError("option_type must be 'call' or 'put'")
 
-
+def CN_convergence_analysis(): 
+    return
 # ----------------------------------------------------------------------
 # Heatmap plotting
 # ----------------------------------------------------------------------

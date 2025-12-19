@@ -1,6 +1,8 @@
 import numpy as np 
 import matplotlib.pyplot as plt
 from scipy.stats import norm
+from time import perf_counter
+
 #### ADDDDD HISTOGRAM 
 #BSM inputs 
 S_0 = 100 #Current Stock Price
@@ -62,7 +64,8 @@ plt.ylabel('Stock Price')
 plt.show()
 
 
-#Convergence Analysis
+# ------------------ CONVERGENCE ANALYSIS ------------------
+# Analytical BSM Call Price for Comparison
 def bsm_call_price(S, K, T, r, sigma):
     """Analytical Black-Scholes-Merton Call Price"""
     d1 = (np.log(S/K) + (r + 0.5 * sigma**2) * T) / (sigma * np.sqrt(T))
@@ -72,26 +75,79 @@ def bsm_call_price(S, K, T, r, sigma):
 
 C_true = bsm_call_price(S_0, K, T, r, sigma)
 print(f"Analytical BSM Call Price: {C_true}")
+# List of different numbers of paths to test convergence
 
 N_paths_list = [100, 500, 1000, 5000, 10000, 50000, 100000, 500000, 1000000]
-def convergence_analysis(S_0, K, T, r, sigma, N_steps, N_paths_list):
-    errors = []
-    estimates = []
+
+#Convergence Analysis Function
+#Repeats each simulation multiple times to get median time and estimate
+#Warmup reduces first-run effects on timing
+
+def mc_convergence_analysis(S_0, K, T, r, sigma, N_steps, N_paths_list, repeats=1, warmup=True):
+    """
+    Returns:
+        N_paths_arr  : (m,)  # discretization knob
+        times        : (m,)  # seconds (median over repeats)
+        errors       : (m,)  # abs error vs BS truth
+        estimates    : (m,)  # MC price estimate (median over repeats)
+    """
     C_true = bsm_call_price(S_0, K, T, r, sigma)
 
-    for N_paths in N_paths_list:
-        _, _, S_final = simulate_stock_price(S_0, T, N_paths, N_steps, r, sigma, paths_graphed=0)
-        mc_call_price,_,_,_ = european_option_price_mc(S_final, K)
-        estimates.append(mc_call_price)
-        error = abs(mc_call_price - C_true)
-        errors.append(error)
-    return np.array(estimates), np.array(errors)
+    # Warmup to reduce first-run effects
+    if warmup:
+        _ = simulate_stock_price(S_0, T, 200, max(5, N_steps), r, sigma, paths_graphed=0)
+        _ = european_option_price_mc(np.array([S_0]), K)
 
-#Graphing Convergence Results
-estimates, errors = convergence_analysis(S_0, K, T, r, sigma, N_steps, N_paths_list)
+    times = []
+    errors = []
+    estimates = []
+
+    for N_paths in N_paths_list:
+        run_times = []
+        run_estimates = []
+
+        for _ in range(repeats):
+            t0 = perf_counter()
+
+            _, _, S_final = simulate_stock_price(S_0, T, N_paths, N_steps, r, sigma, paths_graphed=0)
+            mc_call_price, _, _, _ = european_option_price_mc(S_final, K)
+
+            t1 = perf_counter()
+
+            run_times.append(t1 - t0)
+            run_estimates.append(mc_call_price)
+
+        t_med = float(np.median(run_times))
+        est_med = float(np.median(run_estimates))
+
+        times.append(t_med)
+        estimates.append(est_med)
+        errors.append(abs(est_med - C_true))
+
+    return (
+        np.array(N_paths_list, dtype=float),
+        np.array(times, dtype=float),
+        np.array(errors, dtype=float),
+        np.array(estimates, dtype=float),
+    )
+
+
+
+#-----------------Graphing Convergence Results-----------------
+
+N_paths_list_computed, times, errors, estimates = mc_convergence_analysis(S_0, K, T, r, sigma, N_steps, N_paths_list)
+print(f"N_paths: {N_paths_list_computed}", f"Times: {times}", f"Errors: {errors}", f"Estimates: {estimates}")
 plt.figure(figsize=(10, 6))
-plt.loglog(N_paths_list, errors, marker='o')
+plt.loglog(N_paths_list_computed, errors, marker='o')
 plt.xlabel('Number of Monte Carlo Paths')
+plt.ylabel('Absolute Error in Call Price')
+plt.title('Convergence of Monte Carlo Call Price Estimate')
+plt.grid(True, which="both", ls="--")
+plt.show()
+
+plt.figure(figsize=(10, 6))
+plt.loglog(times, errors, marker='o')
+plt.xlabel('Time (seconds)')
 plt.ylabel('Absolute Error in Call Price')
 plt.title('Convergence of Monte Carlo Call Price Estimate')
 plt.grid(True, which="both", ls="--")
@@ -108,4 +164,4 @@ plt.legend()
 plt.grid(True, which="both", ls="--")
 plt.show()
 
-
+#------------------Graphing V(s,t) Plots and Greeks------------------

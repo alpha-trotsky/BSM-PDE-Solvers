@@ -209,7 +209,7 @@ def compare_spectral_to_analytic(
 # --------PART 5: Basic Convergence Test When Run as a Script--------
 
 
-def demo_convergence():
+def Fourier_convergence_analysis():
     """
     Run a basic convergence study:
     increase N (Fourier modes) and see how the max error vs analytical solution behaves.
@@ -242,4 +242,4 @@ def demo_convergence():
 
 if __name__ == "__main__":
     compare_spectral_to_analytic(N=2**10, make_plots=True)
-    demo_convergence()
+    Fourier_convergence_analysis()
