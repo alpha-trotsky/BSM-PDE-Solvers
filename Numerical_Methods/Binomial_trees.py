@@ -131,7 +131,7 @@ def black_scholes(S, K, r, sigma, T, option_type='call'):
     return price
 
 
-def binomial_convergence_analysis(S, K, r, sigma, T, option_type='call', max_N=200):
+def convergence_analysis(S, K, r, sigma, T, option_type='call', max_N=200):
     """Analyze how binomial tree converges to Black-Scholes as N increases."""
     bs_price = black_scholes(S, K, r, sigma, T, option_type)
     
@@ -246,30 +246,210 @@ def american_vs_european(S, K, r, sigma, T, N=100):
     
     return results
 
+##Binomial Greeks
+
+def binomial_delta_gamma(S, K, r, sigma, T, N, option_type='call'):
+    """
+    Delta and Gamma for EUROPEAN options from the binomial tree.
+    """
+    tree = binomial_tree(S, K, r, sigma, T, N, option_type, exercise='european')
+
+    V = tree['option_tree']
+    S_tree = tree['stock_tree']
+
+    # First step values
+    V_up = V[0, 1]
+    V_down = V[1, 1]
+
+    S_up = S_tree[0, 1]
+    S_down = S_tree[1, 1]
+
+    # Delta
+    delta = (V_up - V_down) / (S_up - S_down)
+
+    # Second step values (for Gamma)
+    V_uu = V[0, 2]
+    V_ud = V[1, 2]
+    V_dd = V[2, 2]
+
+    S_uu = S_tree[0, 2]
+    S_ud = S_tree[1, 2]
+    S_dd = S_tree[2, 2]
+
+    delta_up = (V_uu - V_ud) / (S_uu - S_ud)
+    delta_down = (V_ud - V_dd) / (S_ud - S_dd)
+
+    gamma = (delta_up - delta_down) / ((S_uu - S_dd) / 2)
+
+    return delta, gamma
+
+def binomial_vega(S, K, r, sigma, T, N, option_type='call', vol_bump=1e-3):
+    """
+    Vega via bump-and-reprice (EUROPEAN).
+    """
+    price_up = binomial_tree(S, K, r, sigma + vol_bump, T, N, option_type, exercise='european')['price']
+    price_down = binomial_tree(S, K, r, sigma - vol_bump, T, N, option_type, exercise='european')['price']
+
+    vega = (price_up - price_down) / (2 * vol_bump)
+    return vega
+
+def binomial_greeks(S, K, r, sigma, T, N, option_type='call', vol_bump=1e-3):
+    """
+    Returns price, delta, gamma, vega for EUROPEAN options.
+    """
+    result = binomial_tree(S, K, r, sigma, T, N, option_type, exercise='european')
+
+    price = result['price']
+    delta, gamma = binomial_delta_gamma(S, K, r, sigma, T, N, option_type)
+    vega = binomial_vega(S, K, r, sigma, T, N, option_type, vol_bump)
+
+    return {
+        'price': price,
+        'delta': delta,
+        'gamma': gamma,
+        'vega': vega
+    }
+
+# ---- Black-Scholes Greeks over an array of stock prices ----
+def bs_greeks_arrays(S_array, K, T, r, sigma, option_type='call'):
+    """
+    Returns arrays of Delta, Gamma, Vega for a vector of stock prices
+    """
+    S_array = np.array(S_array)
+    d1 = (np.log(S_array/K) + (r + 0.5*sigma**2)*T) / (sigma*np.sqrt(T))
+    d2 = d1 - sigma*np.sqrt(T)
+
+    if option_type == 'call':
+        delta = norm.cdf(d1)
+    else:
+        delta = norm.cdf(d1) - 1
+
+    gamma = norm.pdf(d1) / (S_array * sigma * np.sqrt(T))
+    vega = S_array * norm.pdf(d1) * np.sqrt(T)
+
+    return delta, gamma, vega
+
+# ---- Greeks arrays vs S for coarse and fine binomial grids ----
+def binomial_greeks_arrays_vs_S(S_min, S_max, K, T, r, sigma,
+                                N_coarse=100, N_fine=300, option_type='call', vol_bump=1e-3):
+    """
+    Compute European Binomial Greeks arrays vs S for coarse and fine grids.
+    Returns:
+        S_grid, delta_coarse, gamma_coarse, vega_coarse,
+        delta_fine, gamma_fine, vega_fine
+    """
+    # Grids
+    S_grid_coarse = np.linspace(S_min, S_max, N_coarse)
+    S_grid_fine = np.linspace(S_min, S_max, N_fine)
+
+    # Initialize arrays
+    delta_c, gamma_c, vega_c = [], [], []
+    delta_f, gamma_f, vega_f = [], [], []
+
+    # Coarse grid
+    for S in S_grid_coarse:
+        g = binomial_greeks(S, K, r, sigma, T, N_coarse, option_type, vol_bump)
+        delta_c.append(g['delta'])
+        gamma_c.append(g['gamma'])
+        vega_c.append(g['vega'])
+
+    # Fine grid
+    for S in S_grid_fine:
+        g = binomial_greeks(S, K, r, sigma, T, N_fine, option_type, vol_bump)
+        delta_f.append(g['delta'])
+        gamma_f.append(g['gamma'])
+        vega_f.append(g['vega'])
+
+    return (S_grid_coarse, np.array(delta_c), np.array(gamma_c), np.array(vega_c),
+            S_grid_fine, np.array(delta_f), np.array(gamma_f), np.array(vega_f))
+
+# ---- Plotting function ----
+def plot_binomial_greeks_vs_bs(S_min, S_max, K, T, r, sigma,
+                               N_coarse=100, N_fine=300, option_type='call', vol_bump=1e-3):
+    """
+    Plot 3-panel figure: Delta, Gamma, Vega vs S
+    for Binomial (coarse & fine) vs Black–Scholes
+    """
+    # Compute Greeks arrays
+    S_c, d_c, g_c, v_c, S_f, d_f, g_f, v_f = binomial_greeks_arrays_vs_S(
+        S_min, S_max, K, T, r, sigma,
+        N_coarse=N_coarse, N_fine=N_fine, option_type=option_type, vol_bump=vol_bump
+    )
+
+    # BS Greeks
+    d_bs_c, g_bs_c, v_bs_c = bs_greeks_arrays(S_c, K, T, r, sigma, option_type)
+    d_bs_f, g_bs_f, v_bs_f = bs_greeks_arrays(S_f, K, T, r, sigma, option_type)
+
+    # ---- Plot 3-panel figure ----
+    fig, axes = plt.subplots(1, 3, figsize=(16, 6))
+
+    # Delta
+    axes[0].plot(S_c, d_c, label=f"Binomial coarse (N={N_coarse})")
+    axes[0].plot(S_f, d_f, label=f"Binomial fine (N={N_fine})")
+    axes[0].plot(S_f, d_bs_f, '--', label="BSM truth")
+    axes[0].set_title("Delta vs S")
+    axes[0].set_xlabel("S")
+    axes[0].set_ylabel("Delta")
+    axes[0].grid(True, alpha=0.3)
+    axes[0].legend()
+
+    # Gamma
+    axes[1].plot(S_c, g_c, label=f"Binomial coarse (N={N_coarse})")
+    axes[1].plot(S_f, g_f, label=f"Binomial fine (N={N_fine})")
+    axes[1].plot(S_f, g_bs_f, '--', label="BSM truth")
+    axes[1].set_title("Gamma vs S")
+    axes[1].set_xlabel("S")
+    axes[1].set_ylabel("Gamma")
+    axes[1].grid(True, alpha=0.3)
+    axes[1].legend()
+
+    # Vega
+    axes[2].plot(S_c, v_c, label=f"Binomial coarse (N={N_coarse})")
+    axes[2].plot(S_f, v_f, label=f"Binomial fine (N={N_fine})")
+    axes[2].plot(S_f, v_bs_f, '--', label="BSM truth")
+    axes[2].set_title("Vega vs S")
+    axes[2].set_xlabel("S")
+    axes[2].set_ylabel("Vega")
+    axes[2].grid(True, alpha=0.3)
+    axes[2].legend()
+
+    plt.tight_layout()
+    plt.show()
 
 # Example usage
 if __name__ == "__main__":
-    S = 100
+
+    S = 130
     K = 100
-    r = 0.05
+    r = 0.03
     sigma = 0.2
     T = 1.0
     N = 100
 
-    # Get results
-    result = binomial_tree(S, K, r, sigma, T, N, 'put', 'american')
+    print("\n=== Running Deep ITM Call ===")
+    result = binomial_tree(S, K, r, sigma, T, N, option_type='put', exercise='american')
     print(f"Option Price: {result['price']:.4f}")
-    print(f"u = {result['params']['u']:.4f}, d = {result['params']['d']:.4f}, p = {result['params']['p']:.4f}")
 
-    # Plot the tree (use small N for visualization)
-    small_result = binomial_tree(S, K, r, sigma, T, 5, 'put', 'american')
-    plot_tree(small_result['stock_tree'], title="Stock Price Tree")
-    plot_tree(small_result['option_tree'], title="Option Value Tree")
 
-    # Plot option price vs stock price
-    plot_option_prices(S, K, r, sigma, T, N, 'call', 'european')
-    
-    # Error analysis
+    small_result = binomial_tree(S, K, r, sigma, T, 5, option_type='put', exercise='american')
+    plot_tree(small_result['stock_tree'], title="Stock Price Tree (Deep ITM Call)")
+    plot_tree(small_result['option_tree'], title="Option Value Tree (Deep ITM Call)")
+    plot_option_prices(S, K, r, sigma, T, N, option_type='call', exercise='european')
+
     error_analysis_table(S, K, r, sigma, T)
-    binomial_convergence_analysis(S, K, r, sigma, T, 'call', max_N=200)
-    american_vs_european(S, K, r, sigma, T, N)
+    convergence_analysis(S, K, r, sigma, T, option_type='call', max_N=200)
+    american_vs_european(S, K, r, sigma, T, N=N)
+
+    greeks = binomial_greeks(S, K, r, sigma, T, N, option_type='call')
+    print("EUROPEAN BINOMIAL GREEKS")
+    print("-" * 40)
+    print(f"Price : {greeks['price']:.6f}")
+    print(f"Delta : {greeks['delta']:.6f}")
+    print(f"Gamma : {greeks['gamma']:.6f}")
+    print(f"Vega  : {greeks['vega']:.6f}")
+
+    S_min = 50
+    S_max = 200
+    plot_binomial_greeks_vs_bs(S_min, S_max, K, T, r, sigma, N_coarse=100, N_fine=300, option_type='call')
+
+

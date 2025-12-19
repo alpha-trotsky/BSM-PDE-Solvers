@@ -516,11 +516,14 @@ def plot_fourier_greeks_three_panel_stable(
 if __name__ == "__main__":
     compare_spectral_to_analytic(N=2**10, make_plots=True)
      # Convergence
-    S0 = 100.0
-    K = 100.0
-    r = 0.05
+    
+
+    S0 = 100
+    K = 100
+    r = 0.03
     sigma = 0.2
     T = 1.0
+
     N_list = [2**8, 2**9, 2**10, 2**11, 2**12, 2**13, 2**14, 2**20]
     N_arr, times, errors, estimates = fourier_convergence_analysis(
         S0=S0, K=K, T=T, r=r, sigma=sigma,
