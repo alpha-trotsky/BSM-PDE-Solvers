@@ -2,6 +2,7 @@ import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
 from scipy.stats import norm
+from time import perf_counter
 
 '''
 Input Variables:
@@ -131,19 +132,40 @@ def black_scholes(S, K, r, sigma, T, option_type='call'):
     return price
 
 
-def binomial_convergence_analysis(S, K, r, sigma, T, option_type='call', max_N=200):
-    """Analyze how binomial tree converges to Black-Scholes as N increases."""
+def binomial_convergence_analysis(S, K, r, sigma, T, option_type='call', max_N=300,
+                                  repeats=5, warmup=True):
+    """Analyze how binomial tree converges to Black-Scholes as N increases"""
     bs_price = black_scholes(S, K, r, sigma, T, option_type)
     
+    # Warmup: one call to reduce first-run timing noise
+    if warmup:
+        _ = binomial_tree(S, K, r, sigma, T, 10, option_type, 'european')
+
     steps = list(range(10, max_N+1, 5))
     bt_prices = []
     errors = []
+    times = []
+
     
     for n in steps:
-        result = binomial_tree(S, K, r, sigma, T, n, option_type, 'european')
-        bt_prices.append(result['price'])
-        errors.append(result['price'] - bs_price)
-    
+        run_times = []
+        run_prices = []
+
+        for _ in range(repeats):
+            t0 = perf_counter()
+            result = binomial_tree(S, K, r, sigma, T, n, option_type, 'european')
+            t1 = perf_counter()
+
+            run_times.append(t1 - t0)
+            run_prices.append(result['price'])
+
+        t_med = float(np.median(run_times))
+        p_med = float(np.median(run_prices))
+
+        times.append(t_med)
+        bt_prices.append(p_med)
+        errors.append(p_med - bs_price)
+
     # Plot convergence
     fig, axes = plt.subplots(2, 2, figsize=(12, 10))
     
@@ -194,8 +216,18 @@ def binomial_convergence_analysis(S, K, r, sigma, T, option_type='call', max_N=2
     plt.suptitle(f'Convergence Analysis: European {option_type.capitalize()}', fontsize=14)
     plt.tight_layout()
     plt.show()
-    
-    return {'bs_price': bs_price, 'steps': steps, 'bt_prices': bt_prices, 'errors': errors}
+
+    N_list = steps
+    estimates = bt_prices
+    abs_errs = np.abs(errors)
+
+    return (
+        np.array(N_list, dtype=float),
+        np.array(times, dtype=float),
+        np.array(abs_errs, dtype=float),
+        np.array(estimates, dtype=float),
+    )
+
 
 
 def error_analysis_table(S, K, r, sigma, T):
@@ -242,7 +274,7 @@ def american_vs_european(S, K, r, sigma, T, N=100):
         premium = r_dict['american'] - r_dict['european']
         print(f"{opt_type:>6} {r_dict['european']:>12.6f} {r_dict['american']:>12.6f} {premium:>12.6f} {r_dict['bs']:>12.6f}")
     print("-"*70)
-    print("Note: American call premium ≈ 0 for non-dividend stocks")
+    print("Note: American call premium = 0 for non-dividend stocks")
     
     return results
 
@@ -273,3 +305,15 @@ if __name__ == "__main__":
     error_analysis_table(S, K, r, sigma, T)
     binomial_convergence_analysis(S, K, r, sigma, T, 'call', max_N=200)
     american_vs_european(S, K, r, sigma, T, N)
+
+    #Plotting error against time for convergence analysis 
+    _, times, errors, _ = binomial_convergence_analysis(S, K, r, sigma, T, option_type='call', max_N=300,
+                                  repeats=20, warmup=True)
+    plt.figure(figsize=(10,6))
+    plt.loglog(times, errors, 'b-', linewidth=1.5)
+    plt.xlabel('Computation Time (seconds)')
+    plt.ylabel('Absolute Error')
+    plt.title('Binomial Tree: Error vs Computation Time')
+    plt.grid(True, alpha=0.3)
+    plt.tight_layout()
+    plt.show()

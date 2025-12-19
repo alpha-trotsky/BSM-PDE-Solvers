@@ -3,19 +3,6 @@ import matplotlib.pyplot as plt
 from scipy.stats import norm
 from time import perf_counter
 
-#### ADDDDD HISTOGRAM 
-#BSM inputs 
-S_0 = 100 #Current Stock Price
-K = 100 #Strike Price 
-T = 1 #Time to Maturity, in years 
-
-r = 0.03 #risk-free interest rate 
-sigma = 0.8 #volatility of the stock, annualized 
-N_steps = 252 # number of steps 
-N_paths = 10000 # number of runs
-paths_graphed = 10000 #number of price paths graphed 
-
-
 #Monte-Carlo simulation of the stock price based on the BSM assumptions
 def simulate_stock_price(S_0, T, N_paths, N_steps, r, sigma, paths_graphed):
     dt = T/N_steps #step size
@@ -30,12 +17,9 @@ def simulate_stock_price(S_0, T, N_paths, N_steps, r, sigma, paths_graphed):
     S_final = S[:, N_steps-1]
     return S, S_graph, S_final
 
-#Simulation of the Stock Price 
-S_simulated, S_graphed, S_final_simulated = simulate_stock_price(S_0, T, N_paths, N_steps, r, sigma, paths_graphed)
-print(f"mean price: {np.mean(S_final_simulated)}")
 
 #Option Payoff Computation
-def european_option_price_mc(S_final, K):
+def european_option_price_mc(S_final, K, r, T):
     call_payoff = np.maximum(S_final - K, 0)
     put_payoff = np.maximum(K - S_final, 0)
     call_price = np.mean(call_payoff) * np.exp(-r*T) #rate adjusted mean payoff from all paths for a call
@@ -48,21 +32,6 @@ def european_option_price_mc(S_final, K):
 
     return call_price, put_price, call_ITM_factor, put_ITM_factor
 
-mc_call_price, mc_put_price, call_fraction, put_fraction = european_option_price_mc(S_final_simulated, K)
-
-print(f"Monte-Carlo Call Price: {mc_call_price}")
-print(f"Monte-Carlo Put Price: {mc_put_price}")
-print(f"Fraction of Call Options In-The-Money: {call_fraction*100:.2f}%")
-print(f"Fraction of Put Options In-The-Money: {put_fraction*100:.2f}%")
-
-#Price Paths Plot
-plt.figure(figsize=(10, 6))
-plt.plot(S_graphed.T, color='blue', alpha=0.1)  # Transpose to plot each simulation
-plt.title('Monte Carlo Simulation of Stock Price Movement')
-plt.xlabel('Days')
-plt.ylabel('Stock Price')
-plt.show()
-
 
 # ------------------ CONVERGENCE ANALYSIS ------------------
 # Analytical BSM Call Price for Comparison
@@ -72,12 +41,6 @@ def bsm_call_price(S, K, T, r, sigma):
     d2 = d1 - sigma * np.sqrt(T)
     call_price = S * norm.cdf(d1) - K * np.exp(-r * T) * norm.cdf(d2)
     return call_price
-
-C_true = bsm_call_price(S_0, K, T, r, sigma)
-print(f"Analytical BSM Call Price: {C_true}")
-# List of different numbers of paths to test convergence
-
-N_paths_list = [100, 500, 1000, 5000, 10000, 50000, 100000, 500000, 1000000]
 
 #Convergence Analysis Function
 #Repeats each simulation multiple times to get median time and estimate
@@ -96,7 +59,7 @@ def mc_convergence_analysis(S_0, K, T, r, sigma, N_steps, N_paths_list, repeats=
     # Warmup to reduce first-run effects
     if warmup:
         _ = simulate_stock_price(S_0, T, 200, max(5, N_steps), r, sigma, paths_graphed=0)
-        _ = european_option_price_mc(np.array([S_0]), K)
+        _ = european_option_price_mc(np.array([S_0]), K, r, T)
 
     times = []
     errors = []
@@ -110,7 +73,7 @@ def mc_convergence_analysis(S_0, K, T, r, sigma, N_steps, N_paths_list, repeats=
             t0 = perf_counter()
 
             _, _, S_final = simulate_stock_price(S_0, T, N_paths, N_steps, r, sigma, paths_graphed=0)
-            mc_call_price, _, _, _ = european_option_price_mc(S_final, K)
+            mc_call_price, _, _, _ = european_option_price_mc(S_final, K, r, T)
 
             t1 = perf_counter()
 
@@ -133,36 +96,33 @@ def mc_convergence_analysis(S_0, K, T, r, sigma, N_steps, N_paths_list, repeats=
 
 
 
-#-----------------Graphing Convergence Results-----------------
+def plot_mc_convergence(N_paths_list_computed, times, errors, estimates, C_true):
+    plt.figure(figsize=(10, 6))
+    plt.loglog(N_paths_list_computed, errors, marker='o')
+    plt.xlabel('Number of Monte Carlo Paths')
+    plt.ylabel('Absolute Error in Call Price')
+    plt.title('Convergence of Monte Carlo Call Price Estimate')
+    plt.grid(True, which="both", ls="--")
+    plt.show()
 
-N_paths_list_computed, times, errors, estimates = mc_convergence_analysis(S_0, K, T, r, sigma, N_steps, N_paths_list)
-print(f"N_paths: {N_paths_list_computed}", f"Times: {times}", f"Errors: {errors}", f"Estimates: {estimates}")
-plt.figure(figsize=(10, 6))
-plt.loglog(N_paths_list_computed, errors, marker='o')
-plt.xlabel('Number of Monte Carlo Paths')
-plt.ylabel('Absolute Error in Call Price')
-plt.title('Convergence of Monte Carlo Call Price Estimate')
-plt.grid(True, which="both", ls="--")
-plt.show()
+    plt.figure(figsize=(10, 6))
+    plt.loglog(times, errors, marker='o')
+    plt.xlabel('Time (seconds)')
+    plt.ylabel('Absolute Error in Call Price')
+    plt.title('Convergence of Monte Carlo Call Price Estimate')
+    plt.grid(True, which="both", ls="--")
+    plt.show()
 
-plt.figure(figsize=(10, 6))
-plt.loglog(times, errors, marker='o')
-plt.xlabel('Time (seconds)')
-plt.ylabel('Absolute Error in Call Price')
-plt.title('Convergence of Monte Carlo Call Price Estimate')
-plt.grid(True, which="both", ls="--")
-plt.show()
-
-plt.figure(figsize=(10, 6))
-plt.plot(N_paths_list, estimates, marker='o', label='MC Estimate')
-plt.axhline(y=C_true, color='r', linestyle='--', label='Analytical BSM Price')
-plt.xscale('log')      
-plt.xlabel('Number of Monte Carlo Paths')
-plt.ylabel('Call Price Estimate')
-plt.title('Monte Carlo Call Price Estimate vs Analytical BSM Price')
-plt.legend()
-plt.grid(True, which="both", ls="--")
-plt.show()
+    plt.figure(figsize=(10, 6))
+    plt.plot(N_paths_list_computed, estimates, marker='o', label='MC Estimate')
+    plt.axhline(y=C_true, color='r', linestyle='--', label='Analytical BSM Price')
+    plt.xscale('log')      
+    plt.xlabel('Number of Monte Carlo Paths')
+    plt.ylabel('Call Price Estimate')
+    plt.title('Monte Carlo Call Price Estimate vs Analytical BSM Price')
+    plt.legend()
+    plt.grid(True, which="both", ls="--")
+    plt.show()
 
 # --------------- GREEKS CALCULATION -----------------
 # Call Price Function (Easier to Call than the more general european_option_price_mc function)
@@ -288,19 +248,64 @@ def plot_delta_gamma_twin_axis(S_grid, delta, gamma, label="MC"):
     plt.title(f"Delta and Gamma vs S ({label})")
     plt.show()
 
-S_grid = np.linspace(1, 4*K, 10)   
-
-(cheap_curves, expensive_curves, truth_curves) = plot_cheap_vs_expensive_greek_curves(
-    S_grid, K, T, r, sigma, N_steps,
-    cheap_N=10_000,
-    expensive_N=100_000,   
-    dS=1.0,
-    dSigma=0.01
-)
-
-delta_c, gamma_c, vega_c = cheap_curves
-delta_e, gamma_e, vega_e = expensive_curves
-delta_t, gamma_t, vega_t = truth_curves
 
 
-plot_delta_gamma_twin_axis(S_grid, delta_e, gamma_e, label="MC expensive")
+if __name__ == "__main__":
+    #BSM inputs 
+    S_0 = 100 #Current Stock Price
+    K = 100 #Strike Price 
+    T = 1 #Time to Maturity, in years 
+
+    r = 0.03 #risk-free interest rate 
+    sigma = 0.8 #volatility of the stock, annualized 
+    N_steps = 252 # number of steps 
+    N_paths = 1000 # number of runs
+    paths_graphed = 1000 #number of price paths graphed 
+    N_paths_list = [100, 500, 1000, 5000, 10000, 50000, 100000, 500000, 1000000]
+    '''
+    S_simulated, S_graphed, S_final_simulated = simulate_stock_price(S_0, T, N_paths, N_steps, r, sigma, paths_graphed)
+    print(f"mean price: {np.mean(S_final_simulated)}")
+
+    #Price Paths Plot
+    plt.figure(figsize=(10, 6))
+    plt.plot(S_graphed.T, color='blue', alpha=0.1)  # Transpose to plot each simulation
+    plt.title('Monte Carlo Simulation of Stock Price Movement')
+    plt.xlabel('Days')
+    plt.ylabel('Stock Price')
+    plt.show()
+    # computing option prices
+    mc_call_price_calculated, mc_put_price_calculated, call_fraction, put_fraction = european_option_price_mc(S_final_simulated, K, r, T)
+
+    print(f"Monte-Carlo Call Price: {mc_call_price_calculated}")
+    print(f"Monte-Carlo Put Price: {mc_put_price_calculated}")
+    print(f"Fraction of Call Options In-The-Money: {call_fraction*100:.2f}%")
+    print(f"Fraction of Put Options In-The-Money: {put_fraction*100:.2f}%")
+
+    # "True" Analytical BSM Call Price for Comparison
+    C_true = bsm_call_price(S_0, K, T, r, sigma)
+    print(f"Analytical BSM Call Price: {C_true}")
+
+    # Convergence Analysis 
+    N_paths_list_computed, times, errors, estimates = mc_convergence_analysis(S_0, K, T, r, sigma, N_steps, N_paths_list, repeats=1, warmup=True)
+
+    print(f"N_paths: {N_paths_list_computed}", f"Times: {times}", f"Errors: {errors}", f"Estimates: {estimates}")
+    plot_mc_convergence(N_paths_list_computed, times, errors, estimates, C_true)
+    '''
+    # Greek Curves Plotting
+
+    S_grid = np.linspace(1, 4*K, 10)   
+
+    (cheap_curves, expensive_curves, truth_curves) = plot_cheap_vs_expensive_greek_curves(
+        S_grid, K, T, r, sigma, N_steps,
+        cheap_N=10_000,
+        expensive_N=100_000,   
+        dS=1.0,
+        dSigma=0.01
+    )
+
+    delta_c, gamma_c, vega_c = cheap_curves
+    delta_e, gamma_e, vega_e = expensive_curves
+    delta_t, gamma_t, vega_t = truth_curves
+
+
+    plot_delta_gamma_twin_axis(S_grid, delta_e, gamma_e, label="MC expensive")

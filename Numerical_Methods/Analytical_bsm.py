@@ -4,7 +4,7 @@ from scipy.stats import norm
 
 # ------------------- Parameters -------------------
 S = 100      # Current stock price
-K = 150      # Strike price
+K = 120      # Strike price
 T = 1.0      # Time to maturity (in years)
 r = 0.03     # Risk-free interest rate
 sigma = 0.8  # Volatility of the underlying stock
@@ -70,6 +70,42 @@ def bsm_greeks(S, K, tau, r, sigma, option_type="call"):
 
 
 # ------------------ V(S,t) surface + Greeks plots ------------------
+
+
+def analytic_vega_vs_sigma(S0, K, T, r, sigma_grid):
+    """Compute analytic BSM vega for fixed `S0` across a grid of volatilities.
+
+    Returns an array of vegas (same shape as `sigma_grid`). Vega is per
+    unit volatility (not per 1%).
+    """
+    sigma_grid = np.asarray(sigma_grid, dtype=float)
+    vegas = np.empty_like(sigma_grid, dtype=float)
+    for i, s in enumerate(sigma_grid):
+        # avoid zero or negative sigma
+        s = max(s, 1e-12)
+        d1 = (np.log(S0 / K) + (r + 0.5 * s**2) * T) / (s * np.sqrt(T))
+        vegas[i] = S0 * norm.pdf(d1) * np.sqrt(T)
+    return vegas
+
+
+def plot_vega_vs_volatility_analytic(S0, K, T, r, sigma_min=0.01, sigma_max=1.5, n=60):
+    """Plot analytic BSM vega vs volatility for a fixed spot `S0`.
+
+    This is lightweight and useful to inspect how vega scales with sigma
+    (and implicitly how time-to-expiry `T` affects the shape).
+    """
+    sigma_grid = np.linspace(sigma_min, sigma_max, n)
+    vegas = analytic_vega_vs_sigma(S0, K, T, r, sigma_grid)
+
+    plt.figure(figsize=(8, 5))
+    plt.plot(sigma_grid, vegas, '-k')
+    plt.xlabel('Volatility (sigma)')
+    plt.ylabel('Vega (per unit vol)')
+    plt.title(f'Analytic BSM Vega vs Volatility (S={S0}, K={K}, T={T})')
+    plt.grid(True, which='both', ls='--', alpha=0.6)
+    plt.show()
+
+plot_vega_vs_volatility_analytic(S, K, T, r, sigma_min=0.01, sigma_max=1.5, n=80)
 
 option_type_surface = "call"  
 

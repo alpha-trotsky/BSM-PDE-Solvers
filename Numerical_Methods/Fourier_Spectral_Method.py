@@ -230,9 +230,11 @@ def fourier_convergence_analysis(
 
     # Choose x-range if not provided (must include ln(S0) and be wide enough)
     if xmin is None:
-        xmin = np.log(K / 4.0)
+        #xmin = np.log(K / 4.0)
+        xmin = np.log(K) - 6*sigma*np.sqrt(T)
     if xmax is None:
-        xmax = np.log(4.0 * K)
+        #xmax = np.log(4.0 * K)
+        xmax = np.log(K) + 6*sigma*np.sqrt(T)
 
     # Warmup
     if warmup:
