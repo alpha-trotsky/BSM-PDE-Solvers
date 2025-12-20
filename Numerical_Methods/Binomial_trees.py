@@ -15,6 +15,8 @@ option_type - 'call' or 'put'
 exercise - 'european' or 'american'
 '''
 
+    #Formation of Binomial Tree
+
 def binomial_tree(S, K, r, sigma, T, N, option_type='call', exercise='european'):
     
     dt = T / N
@@ -22,22 +24,22 @@ def binomial_tree(S, K, r, sigma, T, N, option_type='call', exercise='european')
     d = 1 / u
     p = (np.exp(r * dt) - d) / (u - d)
 
-    # Generate the stock price tree
+    #Stock Price Tree
     stock_tree = np.zeros((N+1, N+1))
     for i in range(N+1):
         for j in range(i+1):
             stock_tree[j, i] = S * (u ** (i-j)) * (d ** j)
 
-    # Generate the option value tree
+    #Option Value Tree
     option_tree = np.zeros((N+1, N+1))
     
-    # Terminal payoff
+    #Final Payoff
     if option_type == 'call':
         option_tree[:, N] = np.maximum(stock_tree[:, N] - K, 0)
     else:  # put
         option_tree[:, N] = np.maximum(K - stock_tree[:, N], 0)
 
-    # Backward induction
+    #Working Backwards to Current Option
     for i in range(N-1, -1, -1):
         for j in range(i+1):
             hold_value = np.exp(-r * dt) * (p * option_tree[j, i+1] + (1-p) * option_tree[j+1, i+1])
@@ -58,15 +60,14 @@ def binomial_tree(S, K, r, sigma, T, N, option_type='call', exercise='european')
         'params': {'u': u, 'd': d, 'p': p, 'dt': dt}
     }
 
-
+    #Plotting the Binomial Tree
 def plot_tree(tree, title="Binomial Tree", max_steps=10):
-    """Plot a binomial tree. Use max_steps to limit display for large trees."""
     N = tree.shape[1] - 1
     display_N = min(N, max_steps)
     
     fig, ax = plt.subplots(figsize=(12, 8))
     
-    # Plot nodes and edges
+        #Plot nodes and edges
     for i in range(display_N + 1):
         for j in range(i + 1):
             x = i
@@ -91,8 +92,8 @@ def plot_tree(tree, title="Binomial Tree", max_steps=10):
     plt.show()
 
 
+#Plotting option prices
 def plot_option_prices(S, K, r, sigma, T, N, option_type='call', exercise='european'):
-    """Plot option price vs stock price."""
     stock_prices = np.linspace(S * 0.5, S * 1.5, 50)
     option_prices = []
     
@@ -100,7 +101,7 @@ def plot_option_prices(S, K, r, sigma, T, N, option_type='call', exercise='europ
         result = binomial_tree(s, K, r, sigma, T, N, option_type, exercise)
         option_prices.append(result['price'])
     
-    # Intrinsic value for comparison
+    #Comparison
     if option_type == 'call':
         intrinsic = np.maximum(stock_prices - K, 0)
     else:
@@ -118,9 +119,8 @@ def plot_option_prices(S, K, r, sigma, T, N, option_type='call', exercise='europ
     plt.tight_layout()
     plt.show()
 
-
+#Analytical Solution for Comparsion 
 def black_scholes(S, K, r, sigma, T, option_type='call'):
-    """Analytical Black-Scholes price for European options."""
     d1 = (np.log(S/K) + (r + 0.5*sigma**2)*T) / (sigma*np.sqrt(T))
     d2 = d1 - sigma*np.sqrt(T)
     
@@ -130,9 +130,8 @@ def black_scholes(S, K, r, sigma, T, option_type='call'):
         price = K*np.exp(-r*T)*norm.cdf(-d2) - S*norm.cdf(-d1)
     return price
 
-
+#Analyzing Covergence to Black Scholes, as N increases
 def convergence_analysis(S, K, r, sigma, T, option_type='call', max_N=200):
-    """Analyze how binomial tree converges to Black-Scholes as N increases."""
     bs_price = black_scholes(S, K, r, sigma, T, option_type)
     
     steps = list(range(10, max_N+1, 5))
@@ -144,10 +143,10 @@ def convergence_analysis(S, K, r, sigma, T, option_type='call', max_N=200):
         bt_prices.append(result['price'])
         errors.append(result['price'] - bs_price)
     
-    # Plot convergence
+    #Plot convergence
     fig, axes = plt.subplots(2, 2, figsize=(12, 10))
     
-    # Price convergence
+    #Price convergence
     axes[0, 0].plot(steps, bt_prices, 'b-', linewidth=1.5, label='Binomial Tree')
     axes[0, 0].axhline(y=bs_price, color='r', linestyle='--', label=f'Black-Scholes: {bs_price:.4f}')
     axes[0, 0].set_xlabel('Number of Steps (N)')
@@ -156,7 +155,7 @@ def convergence_analysis(S, K, r, sigma, T, option_type='call', max_N=200):
     axes[0, 0].legend()
     axes[0, 0].grid(True, alpha=0.3)
     
-    # Error vs N
+    #Error vs N
     axes[0, 1].plot(steps, errors, 'b-', linewidth=1.5)
     axes[0, 1].axhline(y=0, color='r', linestyle='--')
     axes[0, 1].set_xlabel('Number of Steps (N)')
@@ -164,7 +163,7 @@ def convergence_analysis(S, K, r, sigma, T, option_type='call', max_N=200):
     axes[0, 1].set_title('Pricing Error')
     axes[0, 1].grid(True, alpha=0.3)
     
-    # Absolute error vs N
+    #Absolute error vs N
     abs_errors = np.abs(errors)
     axes[1, 0].loglog(steps, abs_errors, 'b-', linewidth=1.5)
     axes[1, 0].set_xlabel('Number of Steps (N)')
@@ -172,7 +171,7 @@ def convergence_analysis(S, K, r, sigma, T, option_type='call', max_N=200):
     axes[1, 0].set_title('Absolute Error (Log-Log Scale)')
     axes[1, 0].grid(True, alpha=0.3)
     
-    # Error statistics table
+    #Error statistics table
     axes[1, 1].axis('off')
     stats_text = f"""
     Error Analysis Summary
@@ -197,9 +196,8 @@ def convergence_analysis(S, K, r, sigma, T, option_type='call', max_N=200):
     
     return {'bs_price': bs_price, 'steps': steps, 'bt_prices': bt_prices, 'errors': errors}
 
-
+#Table for Error Analysis 
 def error_analysis_table(S, K, r, sigma, T):
-    """Print a table comparing binomial tree to Black-Scholes for various N."""
     print("\n" + "="*80)
     print("ERROR ANALYSIS: Binomial Tree vs Black-Scholes")
     print("="*80)
@@ -220,9 +218,8 @@ def error_analysis_table(S, K, r, sigma, T):
             pct_err = 100 * abs_err / bs_price
             print(f"{n:>8} {result['price']:>12.6f} {error:>12.6f} {abs_err:>12.6f} {pct_err:>9.4f}%")
 
-
+#Looking at American VS European 
 def american_vs_european(S, K, r, sigma, T, N=100):
-    """Compare American vs European option prices."""
     results = {}
     for opt_type in ['call', 'put']:
         euro = binomial_tree(S, K, r, sigma, T, N, opt_type, 'european')
@@ -247,11 +244,7 @@ def american_vs_european(S, K, r, sigma, T, N=100):
     return results
 
 ##Binomial Greeks
-
 def binomial_delta_gamma(S, K, r, sigma, T, N, option_type='call'):
-    """
-    Delta and Gamma for EUROPEAN options from the binomial tree.
-    """
     tree = binomial_tree(S, K, r, sigma, T, N, option_type, exercise='european')
 
     V = tree['option_tree']
@@ -283,20 +276,17 @@ def binomial_delta_gamma(S, K, r, sigma, T, N, option_type='call'):
 
     return delta, gamma
 
+#Vega
 def binomial_vega(S, K, r, sigma, T, N, option_type='call', vol_bump=1e-3):
-    """
-    Vega via bump-and-reprice (EUROPEAN).
-    """
     price_up = binomial_tree(S, K, r, sigma + vol_bump, T, N, option_type, exercise='european')['price']
     price_down = binomial_tree(S, K, r, sigma - vol_bump, T, N, option_type, exercise='european')['price']
 
     vega = (price_up - price_down) / (2 * vol_bump)
     return vega
 
+#PRice, Delta, Gamma, Vega - Euorpean 
 def binomial_greeks(S, K, r, sigma, T, N, option_type='call', vol_bump=1e-3):
-    """
-    Returns price, delta, gamma, vega for EUROPEAN options.
-    """
+
     result = binomial_tree(S, K, r, sigma, T, N, option_type, exercise='european')
 
     price = result['price']
@@ -310,11 +300,8 @@ def binomial_greeks(S, K, r, sigma, T, N, option_type='call', vol_bump=1e-3):
         'vega': vega
     }
 
-# ---- Black-Scholes Greeks over an array of stock prices ----
+#Black-Scholes Greeks over an array 
 def bs_greeks_arrays(S_array, K, T, r, sigma, option_type='call'):
-    """
-    Returns arrays of Delta, Gamma, Vega for a vector of stock prices
-    """
     S_array = np.array(S_array)
     d1 = (np.log(S_array/K) + (r + 0.5*sigma**2)*T) / (sigma*np.sqrt(T))
     d2 = d1 - sigma*np.sqrt(T)
@@ -329,31 +316,25 @@ def bs_greeks_arrays(S_array, K, T, r, sigma, option_type='call'):
 
     return delta, gamma, vega
 
-# ---- Greeks arrays vs S for coarse and fine binomial grids ----
+#Greek arrays vs S for coarse and fine binomial grids ----
 def binomial_greeks_arrays_vs_S(S_min, S_max, K, T, r, sigma,
                                 N_coarse=100, N_fine=300, option_type='call', vol_bump=1e-3):
-    """
-    Compute European Binomial Greeks arrays vs S for coarse and fine grids.
-    Returns:
-        S_grid, delta_coarse, gamma_coarse, vega_coarse,
-        delta_fine, gamma_fine, vega_fine
-    """
     # Grids
     S_grid_coarse = np.linspace(S_min, S_max, N_coarse)
     S_grid_fine = np.linspace(S_min, S_max, N_fine)
 
-    # Initialize arrays
+    #Arrays
     delta_c, gamma_c, vega_c = [], [], []
     delta_f, gamma_f, vega_f = [], [], []
 
-    # Coarse grid
+    #Coarse 
     for S in S_grid_coarse:
         g = binomial_greeks(S, K, r, sigma, T, N_coarse, option_type, vol_bump)
         delta_c.append(g['delta'])
         gamma_c.append(g['gamma'])
         vega_c.append(g['vega'])
 
-    # Fine grid
+    #Fine 
     for S in S_grid_fine:
         g = binomial_greeks(S, K, r, sigma, T, N_fine, option_type, vol_bump)
         delta_f.append(g['delta'])
@@ -363,27 +344,23 @@ def binomial_greeks_arrays_vs_S(S_min, S_max, K, T, r, sigma,
     return (S_grid_coarse, np.array(delta_c), np.array(gamma_c), np.array(vega_c),
             S_grid_fine, np.array(delta_f), np.array(gamma_f), np.array(vega_f))
 
-# ---- Plotting function ----
+#Plotting function
 def plot_binomial_greeks_vs_bs(S_min, S_max, K, T, r, sigma,
                                N_coarse=100, N_fine=300, option_type='call', vol_bump=1e-3):
-    """
-    Plot 3-panel figure: Delta, Gamma, Vega vs S
-    for Binomial (coarse & fine) vs Black–Scholes
-    """
-    # Compute Greeks arrays
+  
+    #Compute Greeks arrays
     S_c, d_c, g_c, v_c, S_f, d_f, g_f, v_f = binomial_greeks_arrays_vs_S(
         S_min, S_max, K, T, r, sigma,
         N_coarse=N_coarse, N_fine=N_fine, option_type=option_type, vol_bump=vol_bump
     )
 
-    # BS Greeks
     d_bs_c, g_bs_c, v_bs_c = bs_greeks_arrays(S_c, K, T, r, sigma, option_type)
     d_bs_f, g_bs_f, v_bs_f = bs_greeks_arrays(S_f, K, T, r, sigma, option_type)
 
-    # ---- Plot 3-panel figure ----
+    #3-panel figure
     fig, axes = plt.subplots(1, 3, figsize=(16, 6))
 
-    # Delta
+    #Delta
     axes[0].plot(S_c, d_c, label=f"Binomial coarse (N={N_coarse})")
     axes[0].plot(S_f, d_f, label=f"Binomial fine (N={N_fine})")
     axes[0].plot(S_f, d_bs_f, '--', label="BSM truth")
@@ -393,7 +370,7 @@ def plot_binomial_greeks_vs_bs(S_min, S_max, K, T, r, sigma,
     axes[0].grid(True, alpha=0.3)
     axes[0].legend()
 
-    # Gamma
+    #Gamma
     axes[1].plot(S_c, g_c, label=f"Binomial coarse (N={N_coarse})")
     axes[1].plot(S_f, g_f, label=f"Binomial fine (N={N_fine})")
     axes[1].plot(S_f, g_bs_f, '--', label="BSM truth")
@@ -403,7 +380,7 @@ def plot_binomial_greeks_vs_bs(S_min, S_max, K, T, r, sigma,
     axes[1].grid(True, alpha=0.3)
     axes[1].legend()
 
-    # Vega
+    #Vega
     axes[2].plot(S_c, v_c, label=f"Binomial coarse (N={N_coarse})")
     axes[2].plot(S_f, v_f, label=f"Binomial fine (N={N_fine})")
     axes[2].plot(S_f, v_bs_f, '--', label="BSM truth")
@@ -416,96 +393,38 @@ def plot_binomial_greeks_vs_bs(S_min, S_max, K, T, r, sigma,
     plt.tight_layout()
     plt.show()
 
-def plot_option_prices_rate_sweep(S, K, rates, sigma, T, N,
-                                  option_type='call', exercise='european'):
-    """
-    Overlay option price vs stock price for multiple interest rates r
-    """
-    stock_prices = np.linspace(S * 0.5, S * 1.5, 60)
-
-    plt.figure(figsize=(10, 6))
-
-    for r in rates:
-        option_prices = []
-        for s in stock_prices:
-            price = binomial_tree(
-                s, K, r, sigma, T, N,
-                option_type=option_type,
-                exercise=exercise
-            )['price']
-            option_prices.append(price)
-
-        plt.plot(stock_prices, option_prices, linewidth=2, label=f"r = {r}")
-
-    # Intrinsic value
-    if option_type == 'call':
-        intrinsic = np.maximum(stock_prices - K, 0)
-    else:
-        intrinsic = np.maximum(K - stock_prices, 0)
-
-    plt.plot(stock_prices, intrinsic, 'k--', alpha=0.7, label="Intrinsic Value")
-    plt.axvline(K, linestyle=':', alpha=0.7, label=f"K = {K}")
-
-    plt.xlabel("Stock Price S")
-    plt.ylabel("Option Price")
-    plt.title(f"{exercise.capitalize()} {option_type.capitalize()} Option\nRate Sweep")
-    plt.legend()
-    plt.grid(True, alpha=0.3)
-    plt.tight_layout()
-    plt.show()
-
-
 # Example usage
 if __name__ == "__main__":
-    S = 100
+
+    S = 130
     K = 100
     r = 0.03
     sigma = 0.2
-    N_vis = 5 
+    T = 1.0
+    N = 100
 
-    # Time sweep values
-    T_list = [1/6, 5]  # in years
-    
-    fig, axes = plt.subplots(len(T_list), 2, figsize=(12, 3*len(T_list)))
-    fig.suptitle("Time Sweep: Stock & Option Trees", fontsize=16)
+    print("\n=== Running Deep ITM Call ===")
+    result = binomial_tree(S, K, r, sigma, T, N, option_type='put', exercise='american')
+    print(f"Option Price: {result['price']:.4f}")
 
-    for i, T in enumerate(T_list):
-        result = binomial_tree(S, K, r, sigma, T, N_vis, option_type='call', exercise='european')
-        stock_tree = result['stock_tree']
-        option_tree = result['option_tree']
 
-        # --- Stock Tree Plot ---
-        ax = axes[i, 0]
-        N = stock_tree.shape[1] - 1
-        for t in range(N + 1):
-            for j in range(t + 1):
-                x = t
-                y = t - 2*j
-                ax.scatter(x, y, s=200, c='lightblue', edgecolors='black', zorder=3)
-                ax.text(x, y, f'{stock_tree[j, t]:.1f}', ha='center', va='center', fontsize=8, zorder=4)
-                if t < N:
-                    ax.plot([x, x+1], [y, y+1], 'g-', alpha=0.5, zorder=1)
-                    ax.plot([x, x+1], [y, y-1], 'r-', alpha=0.5, zorder=1)
-        ax.set_title(f"Stock Tree (T={T*365:.0f} days)")
-        ax.set_xlabel("Time Step")
-        ax.set_ylabel("Up - Down Moves")
-        ax.grid(True, alpha=0.3)
+    small_result = binomial_tree(S, K, r, sigma, T, 5, option_type='put', exercise='american')
+    plot_tree(small_result['stock_tree'], title="Stock Price Tree (Deep ITM Call)")
+    plot_tree(small_result['option_tree'], title="Option Value Tree (Deep ITM Call)")
+    plot_option_prices(S, K, r, sigma, T, N, option_type='call', exercise='european')
 
-        # --- Option Tree Plot ---
-        ax = axes[i, 1]
-        for t in range(N + 1):
-            for j in range(t + 1):
-                x = t
-                y = t - 2*j
-                ax.scatter(x, y, s=200, c='lightgreen', edgecolors='black', zorder=3)
-                ax.text(x, y, f'{option_tree[j, t]:.1f}', ha='center', va='center', fontsize=8, zorder=4)
-                if t < N:
-                    ax.plot([x, x+1], [y, y+1], 'g-', alpha=0.5, zorder=1)
-                    ax.plot([x, x+1], [y, y-1], 'r-', alpha=0.5, zorder=1)
-        ax.set_title(f"Option Tree (T={T*365:.0f} days)")
-        ax.set_xlabel("Time Step")
-        ax.set_ylabel("Up - Down Moves")
-        ax.grid(True, alpha=0.3)
+    error_analysis_table(S, K, r, sigma, T)
+    convergence_analysis(S, K, r, sigma, T, option_type='call', max_N=200)
+    american_vs_european(S, K, r, sigma, T, N=N)
 
-    plt.tight_layout(rect=[0, 0, 1, 0.96])
-    plt.show()
+    greeks = binomial_greeks(S, K, r, sigma, T, N, option_type='call')
+    print("EUROPEAN BINOMIAL GREEKS")
+    print("-" * 40)
+    print(f"Price : {greeks['price']:.6f}")
+    print(f"Delta : {greeks['delta']:.6f}")
+    print(f"Gamma : {greeks['gamma']:.6f}")
+    print(f"Vega  : {greeks['vega']:.6f}")
+
+    S_min = 50
+    S_max = 200
+    plot_binomial_greeks_vs_bs(S_min, S_max, K, T, r, sigma, N_coarse=100, N_fine=300, option_type='call')
