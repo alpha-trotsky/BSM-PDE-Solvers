@@ -416,40 +416,96 @@ def plot_binomial_greeks_vs_bs(S_min, S_max, K, T, r, sigma,
     plt.tight_layout()
     plt.show()
 
+def plot_option_prices_rate_sweep(S, K, rates, sigma, T, N,
+                                  option_type='call', exercise='european'):
+    """
+    Overlay option price vs stock price for multiple interest rates r
+    """
+    stock_prices = np.linspace(S * 0.5, S * 1.5, 60)
+
+    plt.figure(figsize=(10, 6))
+
+    for r in rates:
+        option_prices = []
+        for s in stock_prices:
+            price = binomial_tree(
+                s, K, r, sigma, T, N,
+                option_type=option_type,
+                exercise=exercise
+            )['price']
+            option_prices.append(price)
+
+        plt.plot(stock_prices, option_prices, linewidth=2, label=f"r = {r}")
+
+    # Intrinsic value
+    if option_type == 'call':
+        intrinsic = np.maximum(stock_prices - K, 0)
+    else:
+        intrinsic = np.maximum(K - stock_prices, 0)
+
+    plt.plot(stock_prices, intrinsic, 'k--', alpha=0.7, label="Intrinsic Value")
+    plt.axvline(K, linestyle=':', alpha=0.7, label=f"K = {K}")
+
+    plt.xlabel("Stock Price S")
+    plt.ylabel("Option Price")
+    plt.title(f"{exercise.capitalize()} {option_type.capitalize()} Option\nRate Sweep")
+    plt.legend()
+    plt.grid(True, alpha=0.3)
+    plt.tight_layout()
+    plt.show()
+
+
 # Example usage
 if __name__ == "__main__":
-
-    S = 130
+    S = 100
     K = 100
     r = 0.03
     sigma = 0.2
-    T = 1.0
-    N = 100
+    N_vis = 5 
 
-    print("\n=== Running Deep ITM Call ===")
-    result = binomial_tree(S, K, r, sigma, T, N, option_type='put', exercise='american')
-    print(f"Option Price: {result['price']:.4f}")
+    # Time sweep values
+    T_list = [1/6, 5]  # in years
+    
+    fig, axes = plt.subplots(len(T_list), 2, figsize=(12, 3*len(T_list)))
+    fig.suptitle("Time Sweep: Stock & Option Trees", fontsize=16)
 
+    for i, T in enumerate(T_list):
+        result = binomial_tree(S, K, r, sigma, T, N_vis, option_type='call', exercise='european')
+        stock_tree = result['stock_tree']
+        option_tree = result['option_tree']
 
-    small_result = binomial_tree(S, K, r, sigma, T, 5, option_type='put', exercise='american')
-    plot_tree(small_result['stock_tree'], title="Stock Price Tree (Deep ITM Call)")
-    plot_tree(small_result['option_tree'], title="Option Value Tree (Deep ITM Call)")
-    plot_option_prices(S, K, r, sigma, T, N, option_type='call', exercise='european')
+        # --- Stock Tree Plot ---
+        ax = axes[i, 0]
+        N = stock_tree.shape[1] - 1
+        for t in range(N + 1):
+            for j in range(t + 1):
+                x = t
+                y = t - 2*j
+                ax.scatter(x, y, s=200, c='lightblue', edgecolors='black', zorder=3)
+                ax.text(x, y, f'{stock_tree[j, t]:.1f}', ha='center', va='center', fontsize=8, zorder=4)
+                if t < N:
+                    ax.plot([x, x+1], [y, y+1], 'g-', alpha=0.5, zorder=1)
+                    ax.plot([x, x+1], [y, y-1], 'r-', alpha=0.5, zorder=1)
+        ax.set_title(f"Stock Tree (T={T*365:.0f} days)")
+        ax.set_xlabel("Time Step")
+        ax.set_ylabel("Up - Down Moves")
+        ax.grid(True, alpha=0.3)
 
-    error_analysis_table(S, K, r, sigma, T)
-    convergence_analysis(S, K, r, sigma, T, option_type='call', max_N=200)
-    american_vs_european(S, K, r, sigma, T, N=N)
+        # --- Option Tree Plot ---
+        ax = axes[i, 1]
+        for t in range(N + 1):
+            for j in range(t + 1):
+                x = t
+                y = t - 2*j
+                ax.scatter(x, y, s=200, c='lightgreen', edgecolors='black', zorder=3)
+                ax.text(x, y, f'{option_tree[j, t]:.1f}', ha='center', va='center', fontsize=8, zorder=4)
+                if t < N:
+                    ax.plot([x, x+1], [y, y+1], 'g-', alpha=0.5, zorder=1)
+                    ax.plot([x, x+1], [y, y-1], 'r-', alpha=0.5, zorder=1)
+        ax.set_title(f"Option Tree (T={T*365:.0f} days)")
+        ax.set_xlabel("Time Step")
+        ax.set_ylabel("Up - Down Moves")
+        ax.grid(True, alpha=0.3)
 
-    greeks = binomial_greeks(S, K, r, sigma, T, N, option_type='call')
-    print("EUROPEAN BINOMIAL GREEKS")
-    print("-" * 40)
-    print(f"Price : {greeks['price']:.6f}")
-    print(f"Delta : {greeks['delta']:.6f}")
-    print(f"Gamma : {greeks['gamma']:.6f}")
-    print(f"Vega  : {greeks['vega']:.6f}")
-
-    S_min = 50
-    S_max = 200
-    plot_binomial_greeks_vs_bs(S_min, S_max, K, T, r, sigma, N_coarse=100, N_fine=300, option_type='call')
-
-
+    plt.tight_layout(rect=[0, 0, 1, 0.96])
+    plt.show()
