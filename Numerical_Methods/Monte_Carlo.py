@@ -3,41 +3,107 @@ import matplotlib.pyplot as plt
 from scipy.stats import norm
 from time import perf_counter
 
+
+# Monte Carlo helpers for pricing and Greeks (call options)
+#
+# This module contains a compact set of Monte Carlo utilities used across
+# the project. Functions are written for clarity rather than maximum
+# performance; heavy workloads (many paths × many S points) can be
+# optimized by reusing random draws, avoiding full path storage, or using
+# pathwise/likelihood-ratio gradient estimators instead of bump-and-reprice.
+
 #Monte-Carlo simulation of the stock price based on the BSM assumptions
 def simulate_stock_price(S_0, T, N_paths, N_steps, r, sigma, paths_graphed):
-    dt = T/N_steps #step size
-    S = np.zeros((N_paths, N_steps)) #[paths, time]
-    S[:, 0] = S_0
+        """
+        Simulate geometric Brownian motion for many paths.
 
-    for t in range(0, N_steps-1):
-        Z = np.random.normal(loc=0.0, scale=1.0, size=N_paths)
-        S[:, t+1] = S[:, t] * np.exp((r - 0.5 * sigma**2) * dt + sigma * np.sqrt(dt) * Z)
-    
-    S_graph = S[:paths_graphed, :]
-    S_final = S[:, N_steps-1]
-    return S, S_graph, S_final
+        Inputs:
+        - S_0: float, initial spot
+        - T: float, maturity in years
+        - N_paths: int, number of Monte Carlo paths to simulate
+        - N_steps: int, number of time steps per path
+        - r, sigma: model parameters
+        - paths_graphed: int, number of paths to return for plotting (first rows)
+
+        Outputs:
+        - S: ndarray shape (N_paths, N_steps) containing full paths
+        - S_graph: ndarray with first `paths_graphed` paths for quick plotting
+        - S_final: ndarray length N_paths containing terminal values
+
+        Notes:
+        - Uses the exact increment for geometric Brownian motion
+            S_{t+1} = S_t * exp((r - 0.5*sigma^2) dt + sigma sqrt(dt) Z)
+        - Memory: stores the full path matrix which may be large for big N_paths
+            and N_steps. If you only need terminal values, consider streaming.
+        """
+        # time increment
+        dt = T / N_steps
+
+        # allocate array for all paths; row i is path i, column t is time step t
+        S = np.zeros((N_paths, N_steps))  # shape: (paths, time-steps)
+        S[:, 0] = S_0
+
+        # simulate increments using vectorized NumPy calls (fast in C)
+        for t in range(0, N_steps - 1):
+                # standard normal draws for this time step, one per path
+                Z = np.random.normal(loc=0.0, scale=1.0, size=N_paths)
+                # exact GBM update for the next time slice
+                S[:, t + 1] = S[:, t] * np.exp((r - 0.5 * sigma**2) * dt + sigma * np.sqrt(dt) * Z)
+
+        # slice the requested subset for plotting and return terminal values
+        S_graph = S[:paths_graphed, :]
+        S_final = S[:, N_steps - 1]
+        return S, S_graph, S_final
 
 
 #Option Payoff Computation
 def european_option_price_mc(S_final, K, r, T):
-    call_payoff = np.maximum(S_final - K, 0)
-    put_payoff = np.maximum(K - S_final, 0)
-    call_price = np.mean(call_payoff) * np.exp(-r*T) #rate adjusted mean payoff from all paths for a call
-    put_price = np.mean(put_payoff) * np.exp(-r*T)  #rate adjusted mean payoff from all paths for a put
+        """
+        Compute discounted Monte Carlo estimate for European call and put from
+        an array of terminal prices.
 
-    num_call_ITM = np.sum(S_final > K)
-    call_ITM_factor = num_call_ITM/len(S_final)
-    num_put_ITM = np.sum(S_final < K)
-    put_ITM_factor = num_put_ITM/len(S_final)
+        Inputs:
+        - S_final: ndarray of terminal stock prices (one value per simulated path)
+        - K, r, T: contract and market parameters
 
-    return call_price, put_price, call_ITM_factor, put_ITM_factor
+        Outputs:
+        - call_price: discounted mean payoff for a call
+        - put_price: discounted mean payoff for a put
+        - call_ITM_factor: fraction of simulated paths finishing in-the-money (call)
+        - put_ITM_factor: fraction in-the-money (put)
+
+        Notes:
+        - Purely a reduciton operation (no randomness), useful as a small helper
+            when `S_final` is already available from a simulation routine.
+        """
+        call_payoff = np.maximum(S_final - K, 0.0)
+        put_payoff = np.maximum(K - S_final, 0.0)
+
+        # discounted mean payoff = Monte Carlo price
+        call_price = np.mean(call_payoff) * np.exp(-r * T)
+        put_price = np.mean(put_payoff) * np.exp(-r * T)
+
+        # fraction of paths in the money (diagnostic)
+        num_call_ITM = np.sum(S_final > K)
+        call_ITM_factor = num_call_ITM / len(S_final)
+        num_put_ITM = np.sum(S_final < K)
+        put_ITM_factor = num_put_ITM / len(S_final)
+
+        return call_price, put_price, call_ITM_factor, put_ITM_factor
 
 
 # ------------------ CONVERGENCE ANALYSIS ------------------
 # Analytical BSM Call Price for Comparison
 def bsm_call_price(S, K, T, r, sigma):
-    """Analytical Black-Scholes-Merton Call Price"""
-    d1 = (np.log(S/K) + (r + 0.5 * sigma**2) * T) / (sigma * np.sqrt(T))
+    """Analytical Black-Scholes-Merton Call Price (vectorized).
+
+    Inputs:
+    - S: scalar or ndarray of spot values
+    - K, T, r, sigma: contract and market parameters
+
+    Output: call price(s) matching shape of S
+    """
+    d1 = (np.log(S / K) + (r + 0.5 * sigma**2) * T) / (sigma * np.sqrt(T))
     d2 = d1 - sigma * np.sqrt(T)
     call_price = S * norm.cdf(d1) - K * np.exp(-r * T) * norm.cdf(d2)
     return call_price
@@ -54,10 +120,12 @@ def mc_convergence_analysis(S_0, K, T, r, sigma, N_steps, N_paths_list, repeats=
         errors       : (m,)  # abs error vs BS truth
         estimates    : (m,)  # MC price estimate (median over repeats)
     """
+    # analytical reference price used to compute absolute error
     C_true = bsm_call_price(S_0, K, T, r, sigma)
 
     # Warmup to reduce first-run effects
     if warmup:
+        # warmup reduces first-call overheads (import cost, memory allocation)
         _ = simulate_stock_price(S_0, T, 200, max(5, N_steps), r, sigma, paths_graphed=0)
         _ = european_option_price_mc(np.array([S_0]), K, r, T)
 
@@ -72,6 +140,7 @@ def mc_convergence_analysis(S_0, K, T, r, sigma, N_steps, N_paths_list, repeats=
         for _ in range(repeats):
             t0 = perf_counter()
 
+            # single-step simulate to terminal prices and compute MC price
             _, _, S_final = simulate_stock_price(S_0, T, N_paths, N_steps, r, sigma, paths_graphed=0)
             mc_call_price, _, _, _ = european_option_price_mc(S_final, K, r, T)
 

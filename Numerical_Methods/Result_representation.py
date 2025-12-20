@@ -537,4 +537,4 @@ if __name__ == "__main__":
     )'''
 
     # --- End examples; the full convergence sweep is below ---
-    #convergence_all_methods(S, K, T, r, sigma, option_type, N_steps_mc, N_paths_list_mc, N_list_fourier, n_space_list_cn)
+    convergence_all_methods(S, K, T, r, sigma, option_type, N_steps_mc, N_paths_list_mc, N_list_fourier, n_space_list_cn)
