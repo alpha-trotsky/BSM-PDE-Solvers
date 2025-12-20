@@ -1,3 +1,11 @@
+"""
+Crank–Nicolson finite-difference solver for the Black–Scholes PDE.
+
+Provides `crank_nicolson_bs` to compute the option value surface V(S,t),
+helpers to interpolate and extract Greeks, convergence utilities, and
+plotting helpers used by the project's result visualization drivers.
+"""
+
 import numpy as np
 import pandas as pd
 from scipy.sparse import diags

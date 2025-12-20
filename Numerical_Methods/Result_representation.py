@@ -21,10 +21,9 @@ from Monte_Carlo import mc_convergence_analysis, mc_delta_gamma_curve, mc_vega
 from Fourier_Spectral_Method import (
     fourier_convergence_analysis,
     spectral_call_greeks_vs_S_stable,
-    spectral_black_scholes_call,
     bs_call_greeks as bs_greeks_fourier,
 )
-from Analytical_bsm import bsm_greeks, analytic_vega_vs_sigma, bsm_call_price
+from Analytical_bsm import bsm_greeks, analytic_vega_vs_sigma
 import numpy as np
 import matplotlib.pyplot as plt
 plt.rcParams.update({
@@ -459,10 +458,11 @@ def plot_vega_vs_sigma_all_methods(K, r, S_points=(None,), T=1.0,
     return figs, axes_list
 
 
+# ------- Vega with Respect to Volatility Sigma for All Methods -------
 
-# ---------------- TEST CASE FUNCTIONS -----------------------
 
 
+# ------- 
 
 if __name__ == "__main__":
     # Parameters For Convergence Analysis
@@ -477,15 +477,9 @@ if __name__ == "__main__":
     N_list_fourier = [2**7, 2**8, 2**9, 2**10, 2**11, 2**12, 2**13, 2**14, 2**15, 2**16, 2**17]
     N_steps_mc = 252
     n_space_list_cn = [5, 10, 25, 50, 80, 120, 180, 250, 350, 500, 100]
-    '''# --- Example figure generation calls (B) ---
-    # 1) Gamma vs S for short and base maturities (dense grid near K)
-    # quick sparse S grid: coarse 0.1*K steps outside +/-0.05*K, fine 0.05*K near K
-    S_grid_override = np.unique(np.concatenate([
-        np.arange(0.5 * K, 0.95 * K, 0.1 * K),
-        np.arange(0.95 * K, 1.05 * K + 1e-12, 0.05 * K),
-        np.arange(1.05 * K, 1.5 * K + 1e-12, 0.1 * K),
-    ]))
-
+    '''#
+    # 1) 
+    # Gamma vs S for all methods at two maturities
     plot_gamma_vs_S_all_methods(
         K=K,
         r=r,
@@ -518,7 +512,7 @@ if __name__ == "__main__":
         S_grid_override=S_grid_override,
         show=True,
     )
-
+'''
     # 2) Vega vs sigma at ATM (S=K) and OTM (S=0.8K)
     plot_vega_vs_sigma_all_methods(
         K=K,
@@ -534,7 +528,7 @@ if __name__ == "__main__":
         cn_n_space=200,
         fourier_N=2048,
         show=True,
-    )'''
+    )
 
     # --- End examples; the full convergence sweep is below ---
-    convergence_all_methods(S, K, T, r, sigma, option_type, N_steps_mc, N_paths_list_mc, N_list_fourier, n_space_list_cn)
+    #convergence_all_methods(S, K, T, r, sigma, option_type, N_steps_mc, N_paths_list_mc, N_list_fourier, n_space_list_cn)

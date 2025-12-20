@@ -19,7 +19,26 @@ exercise - 'european' or 'american'
     #Formation of Binomial Tree
 
 def binomial_tree(S, K, r, sigma, T, N, option_type='call', exercise='european'):
-    
+    """
+    Build and price an option using a Cox-Ross-Rubinstein binomial tree.
+
+    Inputs:
+    - S: spot price
+    - K: strike
+    - r: risk-free rate
+    - sigma: volatility
+    - T: time to maturity (years)
+    - N: number of time steps in the tree
+    - option_type: 'call' or 'put'
+    - exercise: 'european' or 'american'
+
+    Returns a dict with keys:
+    - 'price': option price at t=0
+    - 'stock_tree': (N+1)x(N+1) array of stock prices
+    - 'option_tree': (N+1)x(N+1) array of option values
+    - 'params': dict with u, d, p, dt used
+    """
+
     dt = T / N
     u = np.exp(sigma * np.sqrt(dt))
     d = 1 / u
@@ -63,6 +82,12 @@ def binomial_tree(S, K, r, sigma, T, N, option_type='call', exercise='european')
 
     #Plotting the Binomial Tree
 def plot_tree(tree, title="Binomial Tree", max_steps=10):
+    """
+    Plot a binomial tree matrix (stock or option values) for visual inspection.
+
+    - `tree` should be a square (N+1)x(N+1) array produced by `binomial_tree`.
+    - `max_steps` limits the horizontal depth shown to keep figures readable.
+    """
     N = tree.shape[1] - 1
     display_N = min(N, max_steps)
     
@@ -95,6 +120,11 @@ def plot_tree(tree, title="Binomial Tree", max_steps=10):
 
 #Plotting option prices
 def plot_option_prices(S, K, r, sigma, T, N, option_type='call', exercise='european'):
+    """
+    Compute option price via binomial tree across a range of stock prices and plot.
+
+    Useful to visualize how the option price depends on S and compare to intrinsic.
+    """
     stock_prices = np.linspace(S * 0.5, S * 1.5, 50)
     option_prices = []
     
@@ -122,6 +152,9 @@ def plot_option_prices(S, K, r, sigma, T, N, option_type='call', exercise='europ
 
 #Analytical Solution for Comparsion 
 def black_scholes(S, K, r, sigma, T, option_type='call'):
+    """
+    Closed-form Black–Scholes price for European call/put (vectorized).
+    """
     d1 = (np.log(S/K) + (r + 0.5*sigma**2)*T) / (sigma*np.sqrt(T))
     d2 = d1 - sigma*np.sqrt(T)
     
@@ -230,6 +263,10 @@ def binomial_convergence_analysis(S, K, r, sigma, T, option_type='call', max_N=3
 
 #Table for Error Analysis 
 def error_analysis_table(S, K, r, sigma, T):
+    """
+    Print a small tabular summary comparing Binomial and Black–Scholes prices
+    for a range of `N` values and both calls and puts.
+    """
     print("\n" + "="*80)
     print("ERROR ANALYSIS: Binomial Tree vs Black-Scholes")
     print("="*80)
@@ -252,6 +289,12 @@ def error_analysis_table(S, K, r, sigma, T):
 
 #Looking at American VS European 
 def american_vs_european(S, K, r, sigma, T, N=100):
+    """
+    Compare option prices (and American premium) between American and European
+    exercise for calls and puts using a binomial tree with `N` steps.
+
+    Returns a dict with `{ 'call': {...}, 'put': {...} }` containing numeric results.
+    """
     results = {}
     for opt_type in ['call', 'put']:
         euro = binomial_tree(S, K, r, sigma, T, N, opt_type, 'european')
@@ -277,6 +320,11 @@ def american_vs_european(S, K, r, sigma, T, N=100):
 
 ##Binomial Greeks
 def binomial_delta_gamma(S, K, r, sigma, T, N, option_type='call'):
+    """
+    Estimate delta and gamma from the binomial tree using the first two time columns.
+
+    This uses finite differences on the early nodes of the tree and returns (delta, gamma).
+    """
     tree = binomial_tree(S, K, r, sigma, T, N, option_type, exercise='european')
 
     V = tree['option_tree']

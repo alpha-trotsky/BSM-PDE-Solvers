@@ -197,6 +197,22 @@ def plot_mc_convergence(N_paths_list_computed, times, errors, estimates, C_true)
 # Call Price Function (Easier to Call than the more general european_option_price_mc function)
 # Seed is used for reproducibility and noise control. For price calculations noise cancels out but it completely distorts derivatives (refer to the report for more details)
 def mc_call_price(S0, K, T, r, sigma, N_steps, N_paths, seed=None):
+    """
+    Monte Carlo estimate of a European call price using full-path simulation.
+
+    Inputs:
+    - S0: initial spot price
+    - K, T, r, sigma: contract and market params
+    - N_steps: number of time steps per path
+    - N_paths: number of Monte Carlo paths
+    - seed: optional RNG seed for reproducibility (affects all underlying draws)
+
+    Output: scalar call price (discounted mean payoff)
+
+    Note: setting `seed` ensures repeatable results but using the same seed
+    across bumped evaluations (for derivatives) is required to reduce noise
+    in finite-difference estimates.
+    """
     if seed is not None:
         np.random.seed(seed)
     _, _, S_final = simulate_stock_price(S0, T, N_paths, N_steps, r, sigma, paths_graphed=0)
@@ -204,15 +220,27 @@ def mc_call_price(S0, K, T, r, sigma, N_steps, N_paths, seed=None):
     return np.exp(-r * T) * np.mean(call_payoff)
 
 def mc_delta_gamma(S0, K, T, r, sigma, N_steps, N_paths, dS=1.0, seed=1234):
+    """
+    Estimate delta and gamma at spot `S0` via central finite differences.
+
+    Uses bump-and-reprice with the same RNG `seed` to reduce variance in
+    the derivative estimates. Returns (delta, gamma).
+    """
     V0 = mc_call_price(S0,     K, T, r, sigma, N_steps, N_paths, seed=seed)
-    Vp = mc_call_price(S0+dS,  K, T, r, sigma, N_steps, N_paths, seed=seed)
-    Vm = mc_call_price(S0-dS,  K, T, r, sigma, N_steps, N_paths, seed=seed)
+    Vp = mc_call_price(S0 + dS, K, T, r, sigma, N_steps, N_paths, seed=seed)
+    Vm = mc_call_price(S0 - dS, K, T, r, sigma, N_steps, N_paths, seed=seed)
 
     delta = (Vp - Vm) / (2.0 * dS)
     gamma = (Vp - 2.0 * V0 + Vm) / (dS**2)
     return delta, gamma
 
 def mc_vega(S0, K, T, r, sigma, N_steps, N_paths, dSigma=0.01, seed=1234):
+    """
+    Estimate vega (dV/dsigma) at (S0, sigma) using symmetric bump-and-reprice.
+
+    Uses the same RNG `seed` for the bumped evaluations to reduce estimator variance.
+    Returns a scalar vega per unit vol (not per 1%).
+    """
     Vp = mc_call_price(S0, K, T, r, sigma + dSigma, N_steps, N_paths, seed=seed)
     Vm = mc_call_price(S0, K, T, r, sigma - dSigma, N_steps, N_paths, seed=seed)
     return (Vp - Vm) / (2.0 * dSigma)
@@ -220,9 +248,17 @@ def mc_vega(S0, K, T, r, sigma, N_steps, N_paths, dSigma=0.01, seed=1234):
 
 # Greek Curve Calculation 
 def mc_vega_point(S0, K, T, r, sigma, N_steps, N_paths, dSigma=0.01, seed=1234):
+    """Thin wrapper returning `mc_vega` for API symmetry with other modules."""
     return mc_vega(S0, K, T, r, sigma, N_steps, N_paths, dSigma=dSigma, seed=seed)
 
 def mc_delta_gamma_curve(S_grid, K, T, r, sigma, N_steps, N_paths, dS=1.0, base_seed=1234):
+    """
+    Compute delta and gamma across a grid of spot prices by calling
+    `mc_delta_gamma` at each grid point. Seeds are offset by index to
+    produce independent-but-reproducible runs per grid point.
+
+    Returns two arrays: (deltas, gammas) matching `S_grid`.
+    """
     deltas = np.zeros_like(S_grid, dtype=float)
     gammas = np.zeros_like(S_grid, dtype=float)
     for i, S0 in enumerate(S_grid):
@@ -233,6 +269,11 @@ def mc_delta_gamma_curve(S_grid, K, T, r, sigma, N_steps, N_paths, dS=1.0, base_
     return deltas, gammas
 
 def mc_vega_curve(S_grid, K, T, r, sigma, N_steps, N_paths, dSigma=0.01, base_seed=1234):
+    """
+    Compute vega across a grid of spot prices using `mc_vega` at each point.
+    Seeds are offset by index to avoid correlated random draws across S points.
+    Returns an array of vegas matching `S_grid`.
+    """
     vegas = np.zeros_like(S_grid, dtype=float)
     for i, S0 in enumerate(S_grid):
         seed = base_seed + i
@@ -240,14 +281,23 @@ def mc_vega_curve(S_grid, K, T, r, sigma, N_steps, N_paths, dSigma=0.01, base_se
     return vegas
 
 def bsm_delta_gamma_vega_curve(S_grid, K, T, r, sigma):
-    d1 = (np.log(S_grid / K) + (r + 0.5*sigma**2)*T) / (sigma*np.sqrt(T))
+    """Vectorized BSM closed-form delta, gamma, and vega over S_grid.
+
+    Returns (delta, gamma, vega) arrays matching `S_grid`.
+    """
+    d1 = (np.log(S_grid / K) + (r + 0.5 * sigma**2) * T) / (sigma * np.sqrt(T))
     delta = norm.cdf(d1)
     gamma = norm.pdf(d1) / (S_grid * sigma * np.sqrt(T))
-    vega  = S_grid * norm.pdf(d1) * np.sqrt(T)  # per 1.0 vol unit
+    vega = S_grid * norm.pdf(d1) * np.sqrt(T)  # per 1.0 vol unit
     return delta, gamma, vega
 
 
 def analytic_vega_vs_sigma(S0, K, T, r, sigma_grid):
+    """
+    Analytic BSM vega as a function of volatility `sigma_grid` for fixed S0.
+
+    Returns an array of vega values matching `sigma_grid`.
+    """
     sigma_grid = np.asarray(sigma_grid, dtype=float)
     vegas = np.empty_like(sigma_grid, dtype=float)
     for i, s in enumerate(sigma_grid):
@@ -260,7 +310,9 @@ def analytic_vega_vs_sigma(S0, K, T, r, sigma_grid):
 def plot_mc_vega_vs_volatility(S0, K, T, r, sigma_grid, N_steps, N_paths, dSigma=0.01, base_seed=1234):
     """Compute MC vega across `sigma_grid` and plot against analytic BSM vega.
 
-    Uses `mc_vega` to estimate vega at each sigma point. Returns (mc_vegas, analytic_vegas).
+    Uses `mc_vega` to estimate vega at each sigma point. Returns a tuple
+    `(mc_vegas, analytic_vegas)` where each is a NumPy array matching
+    `sigma_grid`.
     """
     sigma_grid = np.asarray(sigma_grid, dtype=float)
     mc_vegas = np.zeros_like(sigma_grid, dtype=float)
@@ -289,6 +341,11 @@ def plot_cheap_vs_expensive_greek_curves(
     dS=1.0, dSigma=0.01,
     base_seed=1234
 ):
+    """Plot three-panel comparison of MC cheap vs expensive runs and BSM truth.
+
+    Returns a tuple of three 3-element tuples: (cheap_curves, expensive_curves, truth_curves),
+    where each inner tuple is (delta, gamma, vega) arrays.
+    """
     # MC curves
     delta_c, gamma_c = mc_delta_gamma_curve(S_grid, K, T, r, sigma, N_steps, cheap_N, dS=dS, base_seed=base_seed)
     delta_e, gamma_e = mc_delta_gamma_curve(S_grid, K, T, r, sigma, N_steps, expensive_N, dS=dS, base_seed=base_seed)
@@ -334,6 +391,11 @@ def plot_cheap_vs_expensive_greek_curves(
 # One Combined Plot
 
 def plot_delta_gamma_twin_axis(S_grid, delta, gamma, label="MC"):
+    """Plot delta and gamma on a shared x-axis with twin y-axes.
+
+    Inputs: arrays `S_grid`, `delta`, `gamma`. `label` tags the plotted series.
+    Returns the created `fig` and primary `ax1`.
+    """
     fig, ax1 = plt.subplots(figsize=(10, 5))
 
     ax1.plot(S_grid, delta, label=f"{label} Delta")

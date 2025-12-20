@@ -31,6 +31,11 @@ This section will create and solve the BSM PDE using the well-known analytical s
 """
 
 def _norm_cdf(x: float) -> float:
+    """Standard normal cumulative distribution function (scalar).
+
+    Implemented via the error function for speed and to avoid scipy dependency
+    inside tight inner loops.
+    """
     return 0.5 * (1.0 + erf(x / sqrt(2.0)))
 
 def black_scholes_call(S, K, r, sigma, T):
