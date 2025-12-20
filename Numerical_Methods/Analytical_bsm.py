@@ -105,71 +105,73 @@ def plot_vega_vs_volatility_analytic(S0, K, T, r, sigma_min=0.01, sigma_max=1.5,
     plt.grid(True, which='both', ls='--', alpha=0.6)
     plt.show()
 
-plot_vega_vs_volatility_analytic(S, K, T, r, sigma_min=0.01, sigma_max=1.5, n=80)
+if __name__ == "__main__":
+    # Example: analytic vega vs volatility
+    plot_vega_vs_volatility_analytic(S, K, T, r, sigma_min=0.01, sigma_max=1.5, n=80)
 
-option_type_surface = "call"  
+    option_type_surface = "call"  
 
-# grids
-S_min, S_max = 1e-6, 3*K     
-nS = 200
-nt = 120
+    # grids
+    S_min, S_max = 1e-6, 3*K     
+    nS = 200
+    nt = 120
 
-S_grid = np.linspace(S_min, S_max, nS)
-t_grid = np.linspace(0.0, T, nt)          # calendar time from now to maturity
-tau_grid = np.clip(T - t_grid, 1e-6, None) # time-to-maturity 
+    S_grid = np.linspace(S_min, S_max, nS)
+    t_grid = np.linspace(0.0, T, nt)          # calendar time from now to maturity
+    tau_grid = np.clip(T - t_grid, 1e-6, None) # time-to-maturity 
 
-# mesh
-S_mesh, t_mesh = np.meshgrid(S_grid, t_grid)
-tau_mesh = np.clip(T - t_mesh, 1e-6, None)
+    # mesh
+    S_mesh, t_mesh = np.meshgrid(S_grid, t_grid)
+    tau_mesh = np.clip(T - t_mesh, 1e-6, None)
 
-# compute surface
-V_mesh = bsm_price(S_mesh, K, tau_mesh, r, sigma, option_type=option_type_surface)
+    # compute surface
+    V_mesh = bsm_price(S_mesh, K, tau_mesh, r, sigma, option_type=option_type_surface)
 
-# ---- 3D surface for V(S,t)
-from mpl_toolkits.mplot3d import Axes3D  
+    # ---- 3D surface for V(S,t)
+    from mpl_toolkits.mplot3d import Axes3D  
 
-fig = plt.figure(figsize=(11, 7))
-ax = fig.add_subplot(111, projection='3d')
-ax.plot_surface(S_mesh, t_mesh, V_mesh, linewidth=0, antialiased=True, alpha=0.9)
-ax.set_title(f"BSM {option_type_surface.capitalize()} Price Surface V(S,t)")
-ax.set_xlabel("Stock price S")
-ax.set_ylabel("Time t (years)")
-ax.set_zlabel("Option value V")
-plt.show()
+    fig = plt.figure(figsize=(11, 7))
+    ax = fig.add_subplot(111, projection='3d')
+    ax.plot_surface(S_mesh, t_mesh, V_mesh, linewidth=0, antialiased=True, alpha=0.9)
+    ax.set_title(f"BSM {option_type_surface.capitalize()} Price Surface V(S,t)")
+    ax.set_xlabel("Stock price S")
+    ax.set_ylabel("Time t (years)")
+    ax.set_zlabel("Option value V")
+    plt.show()
 
-# ---- 2D slices: V vs S at a few times
-slice_times = [0.0, 0.25*T, 0.5*T, 0.75*T, 0.95*T]
-plt.figure(figsize=(10,6))
-for tt in slice_times:
-    tau = max(T - tt, 1e-6)
-    V_slice = bsm_price(S_grid, K, tau, r, sigma, option_type=option_type_surface)
-    plt.plot(S_grid, V_slice, label=f"t={tt:.2f} (tau={tau:.2f})")
-plt.title(f"BSM {option_type_surface.capitalize()} Price Slices")
-plt.xlabel("S")
-plt.ylabel("V(S,t)")
-plt.grid(True, which="both", ls="--", alpha=0.5)
-plt.legend()
-plt.show()
-
-# ---- Greeks vs S at a few times
-greek_names = ["Delta", "Gamma", "Vega", "Theta", "Rho"]
-fig, axes = plt.subplots(3, 2, figsize=(12, 12))
-axes = axes.flatten()
-
-for gi, gname in enumerate(greek_names):
-    ax = axes[gi]
+    # ---- 2D slices: V vs S at a few times
+    slice_times = [0.0, 0.25*T, 0.5*T, 0.75*T, 0.95*T]
+    plt.figure(figsize=(10,6))
     for tt in slice_times:
         tau = max(T - tt, 1e-6)
-        delta, gamma, vega, theta, rho = bsm_greeks(S_grid, K, tau, r, sigma, option_type=option_type_surface)
-        g = [delta, gamma, vega, theta, rho][gi]
-        ax.plot(S_grid, g, label=f"t={tt:.2f}")
-    ax.set_title(f"{gname} vs S")
-    ax.set_xlabel("S")
-    ax.set_ylabel(gname)
-    ax.grid(True, which="both", ls="--", alpha=0.5)
-    ax.legend()
+        V_slice = bsm_price(S_grid, K, tau, r, sigma, option_type=option_type_surface)
+        plt.plot(S_grid, V_slice, label=f"t={tt:.2f} (tau={tau:.2f})")
+    plt.title(f"BSM {option_type_surface.capitalize()} Price Slices")
+    plt.xlabel("S")
+    plt.ylabel("V(S,t)")
+    plt.grid(True, which="both", ls="--", alpha=0.5)
+    plt.legend()
+    plt.show()
 
-# hide the unused 6th subplot
-axes[-1].axis("off")
-plt.tight_layout()
-plt.show()
+    # ---- Greeks vs S at a few times
+    greek_names = ["Delta", "Gamma", "Vega", "Theta", "Rho"]
+    fig, axes = plt.subplots(3, 2, figsize=(12, 12))
+    axes = axes.flatten()
+
+    for gi, gname in enumerate(greek_names):
+        ax = axes[gi]
+        for tt in slice_times:
+            tau = max(T - tt, 1e-6)
+            delta, gamma, vega, theta, rho = bsm_greeks(S_grid, K, tau, r, sigma, option_type=option_type_surface)
+            g = [delta, gamma, vega, theta, rho][gi]
+            ax.plot(S_grid, g, label=f"t={tt:.2f}")
+        ax.set_title(f"{gname} vs S")
+        ax.set_xlabel("S")
+        ax.set_ylabel(gname)
+        ax.grid(True, which="both", ls="--", alpha=0.5)
+        ax.legend()
+
+    # hide the unused 6th subplot
+    axes[-1].axis("off")
+    plt.tight_layout()
+    plt.show()

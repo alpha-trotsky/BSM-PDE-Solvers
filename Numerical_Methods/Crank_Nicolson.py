@@ -514,14 +514,18 @@ def plot_cn_greeks_vs_bs(
 # ----------------------------------------------------------------------
 if __name__ == "__main__":
     # parameters
-    K = 120.0
+    S0 = 100
+    K = 100
+    r = 0.03
     sigma = 0.2
-    r = 0.1
-    T = 1
-    S0 = 100.0
+    T = 1.0
+
     option_type = "call"   # or "call"
     n_space=200
     n_time=300
+
+    
+    
 
     # solve PDE with Crank–Nicolson
     grid_df = crank_nicolson_bs(

@@ -177,6 +177,42 @@ def bsm_delta_gamma_vega_curve(S_grid, K, T, r, sigma):
     vega  = S_grid * norm.pdf(d1) * np.sqrt(T)  # per 1.0 vol unit
     return delta, gamma, vega
 
+
+def analytic_vega_vs_sigma(S0, K, T, r, sigma_grid):
+    sigma_grid = np.asarray(sigma_grid, dtype=float)
+    vegas = np.empty_like(sigma_grid, dtype=float)
+    for i, s in enumerate(sigma_grid):
+        s = max(s, 1e-12)
+        d1 = (np.log(S0 / K) + (r + 0.5 * s**2) * T) / (s * np.sqrt(T))
+        vegas[i] = S0 * norm.pdf(d1) * np.sqrt(T)
+    return vegas
+
+
+def plot_mc_vega_vs_volatility(S0, K, T, r, sigma_grid, N_steps, N_paths, dSigma=0.01, base_seed=1234):
+    """Compute MC vega across `sigma_grid` and plot against analytic BSM vega.
+
+    Uses `mc_vega` to estimate vega at each sigma point. Returns (mc_vegas, analytic_vegas).
+    """
+    sigma_grid = np.asarray(sigma_grid, dtype=float)
+    mc_vegas = np.zeros_like(sigma_grid, dtype=float)
+    for i, s in enumerate(sigma_grid):
+        seed = int(base_seed + i)
+        mc_vegas[i] = mc_vega(S0, K, T, r, s, N_steps, N_paths, dSigma=dSigma, seed=seed)
+
+    analytic = analytic_vega_vs_sigma(S0, K, T, r, sigma_grid)
+
+    plt.figure(figsize=(8, 5))
+    plt.plot(sigma_grid, mc_vegas, marker='o', label=f"MC vega (N={N_paths})")
+    plt.plot(sigma_grid, analytic, '--', label='BSM analytic vega')
+    plt.xlabel('Volatility (sigma)')
+    plt.ylabel('Vega (per unit vol)')
+    plt.title(f'Vega vs Volatility (S={S0}, K={K}, T={T})')
+    plt.grid(True, which='both', ls='--', alpha=0.6)
+    plt.legend()
+    plt.show()
+
+    return mc_vegas, analytic
+
 # Plotting 3 Graphs: Delta(S), Gamma(S), Vega(S) for a cheap, expensive computation and the "truth" - BSM Greeks
 def plot_cheap_vs_expensive_greek_curves(
     S_grid, K, T, r, sigma, N_steps,
@@ -309,3 +345,8 @@ if __name__ == "__main__":
 
 
     plot_delta_gamma_twin_axis(S_grid, delta_e, gamma_e, label="MC expensive")
+
+    # --- Vega vs Volatility (MC vs BSM analytic) example ---
+    sigma_grid = np.linspace(0.01, 1.5, 25)
+    # use modest N_paths so this runs reasonably quickly for examples
+    mc_vegas, analytic_vegas = plot_mc_vega_vs_volatility(S_0, K, T, r, sigma_grid, N_steps, N_paths=5000, dSigma=0.01, base_seed=2000)
