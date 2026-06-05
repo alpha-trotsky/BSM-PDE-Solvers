@@ -1,4 +1,18 @@
-import numpy as np 
+"""
+Monte Carlo simulation for Black–Scholes–Merton option pricing and Greeks.
+
+Simulates geometric Brownian motion paths using the exact GBM increment:
+  S_{t+1} = S_t * exp((r - 0.5σ²)dt + σ√dt * Z)
+
+Provides European call/put pricing via discounted mean payoff, and estimates
+Delta, Gamma, and Vega through finite-difference bump-and-reprice with a fixed
+RNG seed to reduce estimator variance across bumped evaluations.
+
+Functions are written for clarity over performance; for heavy workloads consider
+pathwise/likelihood-ratio gradient estimators or vectorised terminal-only simulation.
+"""
+
+import numpy as np
 import matplotlib.pyplot as plt
 from scipy.stats import norm
 from time import perf_counter

@@ -1,6 +1,18 @@
+"""
+Cross-method result visualization for BSM numerical solvers.
+
+Aggregates results from all four numerical methods (Binomial, Crank–Nicolson,
+Fourier Spectral, Monte Carlo) onto shared axes for direct comparison:
+
+  - convergence_all_methods     : error vs wall-clock time on one log-log plot
+  - plot_gamma_vs_S_all_methods : Gamma curves at two maturities
+  - plot_dVdS_vs_S_all_methods  : Delta curves at two maturities
+  - plot_vega_vs_sigma_all_methods : Vega(σ) at specified spot prices
+
+For method-specific experiments, run each solver module directly.
+Must be executed from the Numerical_Methods/ directory so relative imports resolve.
+"""
 #-------------------- Result Representation for Numerical Methods --------------------#
-# This file is exclusive for graphing and fitting of results that overlap together on a single graph. Convergence with respect to time and comparison of greek are the focus here.
-# For individual results, graphs, and experiments, please refer to the respective numerical method files.
 
 # ------- IMPORTS -------
 # Importing necessary modules from respective numerical methods to compute and compare results
@@ -45,6 +57,18 @@ from time import perf_counter
 # Each method is used - Final graphs might take a while. Please use individual convergence functions for experiments and confirmation if general one is too slow
 # Each method's discretization - especially Monte Carlo - has been reduced as much as possible to allow for reasonable runtime
 def convergence_all_methods(S, K, T, r, sigma, option_type, N_steps_mc, N_paths_list_mc, N_list_fourier, n_space_list_cn):
+    """
+    Run convergence analysis for all four methods and plot error vs wall-clock time
+    on a single log-log figure with power-law fits.
+
+    Each method's discretisation parameter is swept independently:
+      - Monte Carlo : N_paths_list_mc paths (N_steps_mc steps per path)
+      - Crank–Nicolson : n_space_list_cn spatial nodes (N coupled to M)
+      - Fourier Spectral : N_list_fourier Fourier modes
+      - Binomial : N from 10 to 300 steps (hardcoded in binomial_convergence_analysis)
+
+    Warning: the full sweep can be slow; reduce list sizes for quick experiments.
+    """
     # Equalize S_0 to S for all methods
     S_0 = S0 = S
     #Each convergence function produces arrays in the form (number of steps/paths, time, error)

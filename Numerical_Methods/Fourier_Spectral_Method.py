@@ -1,24 +1,25 @@
+"""
+Fourier spectral solver for the Black–Scholes–Merton PDE.
+
+Applies a change of variables x = ln(S) to convert the BSM PDE to one with
+constant coefficients, then evolves each Fourier mode analytically in time
+(no time-stepping error). An exponential spectral filter suppresses Gibbs
+oscillations near the option payoff discontinuity.
+
+Provides:
+  - spectral_black_scholes_call : core FFT-based solver
+  - fourier_convergence_analysis : error vs N and vs wall-clock time
+  - spectral_call_greeks_vs_S_stable : filtered Delta/Gamma/Vega curves
+  - compare_spectral_to_analytic : pointwise accuracy against closed-form BSM
+
+Assumptions: European call option; periodic domain truncated to (xmin, xmax).
+"""
+
 import numpy as np
 import matplotlib.pyplot as plt
 from math import sqrt, erf
 from time import perf_counter
 from scipy.stats import norm
-"""
-GOAL:
-    - Analyze the BSM PDE using Fourier Spectral Methods (FSM) and plot how it compares to the analytical solution.
-    - The FSM (as described in our report) leverages Fourier space to convert derivitves into simple
-    algebraic equations.
-
-PLOTS:
-    - analytical BSM equation solution
-    - Pointwise error between analytical and FSM
-    - Convergence of the FSM with varied Fourier modes (N)    
-
-ASSUMPTIONS:
-    - European call option BSE PDE
-    - Log-price cange of variables: x = ln(S) (see report)
-    - Truncates the domain to (x_min, x_max)
-"""
 
 # --------PART 1: Analytical BSM Solution To Compare With--------
 
@@ -306,6 +307,12 @@ def plot_convergence_fourier(N_arr, times, errors, title_prefix="Fourier Spectra
 # BSM truth (CALL greeks)
 # -------------------------
 def bs_call_greeks(S, K, r, sigma, T):
+    """
+    Closed-form Black–Scholes Delta, Gamma, and Vega for a European call (vectorized).
+
+    Returns (delta, gamma, vega) arrays matching the shape of S.
+    Vega is per unit volatility (not per 1%).
+    """
     S = np.asarray(S, dtype=float)
     d1 = (np.log(S / K) + (r + 0.5*sigma**2)*T) / (sigma*np.sqrt(T))
     pdf = norm.pdf(d1)

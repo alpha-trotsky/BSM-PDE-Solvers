@@ -1,22 +1,27 @@
-import numpy as np 
+"""
+Cox–Ross–Rubinstein binomial tree solver for the Black–Scholes–Merton model.
+
+Builds a recombining price lattice with risk-neutral up/down factors
+u = exp(σ√dt), d = 1/u, and backward-induction option valuation.
+Supports European and American exercise for both calls and puts.
+
+Common parameters across all functions:
+  S     : current asset price
+  K     : strike price
+  r     : continuously compounded risk-free rate
+  sigma : annualised volatility
+  T     : time to expiration (years)
+  N     : number of time steps in the tree
+  option_type : 'call' or 'put'
+  exercise    : 'european' or 'american'
+"""
+
+import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
 from scipy.stats import norm
 from time import perf_counter
 
-'''
-Input Variables:
-S - current asset price
-K - Strike Price
-r - Risk Free Interest Rate
-sigma - Volatility 
-T - Time to Expiration (years)
-N - number of steps of the tree
-option_type - 'call' or 'put'
-exercise - 'european' or 'american'
-'''
-
-    #Formation of Binomial Tree
 
 def binomial_tree(S, K, r, sigma, T, N, option_type='call', exercise='european'):
     """
@@ -358,15 +363,27 @@ def binomial_delta_gamma(S, K, r, sigma, T, N, option_type='call'):
 
 #Vega
 def binomial_vega(S, K, r, sigma, T, N, option_type='call', vol_bump=1e-3):
+    """
+    Estimate vega via symmetric bump-and-reprice on `sigma`.
+
+    Builds two binomial trees at sigma ± vol_bump and returns
+    the central-difference approximation of dV/dsigma.
+    """
     price_up = binomial_tree(S, K, r, sigma + vol_bump, T, N, option_type, exercise='european')['price']
     price_down = binomial_tree(S, K, r, sigma - vol_bump, T, N, option_type, exercise='european')['price']
 
     vega = (price_up - price_down) / (2 * vol_bump)
     return vega
 
-#PRice, Delta, Gamma, Vega - Euorpean 
-def binomial_greeks(S, K, r, sigma, T, N, option_type='call', vol_bump=1e-3):
 
+def binomial_greeks(S, K, r, sigma, T, N, option_type='call', vol_bump=1e-3):
+    """
+    Compute price, Delta, Gamma, and Vega for a European option using the
+    binomial tree. Delta and Gamma come from early-node finite differences;
+    Vega from bump-and-reprice.
+
+    Returns a dict with keys 'price', 'delta', 'gamma', 'vega'.
+    """
     result = binomial_tree(S, K, r, sigma, T, N, option_type, exercise='european')
 
     price = result['price']
@@ -380,8 +397,14 @@ def binomial_greeks(S, K, r, sigma, T, N, option_type='call', vol_bump=1e-3):
         'vega': vega
     }
 
-#Black-Scholes Greeks over an array 
+#Black-Scholes Greeks over an array
 def bs_greeks_arrays(S_array, K, T, r, sigma, option_type='call'):
+    """
+    Vectorized closed-form BSM Delta, Gamma, and Vega over an array of spot prices.
+
+    Returns (delta, gamma, vega) arrays matching the shape of S_array.
+    Vega is per unit volatility.
+    """
     S_array = np.array(S_array)
     d1 = (np.log(S_array/K) + (r + 0.5*sigma**2)*T) / (sigma*np.sqrt(T))
     d2 = d1 - sigma*np.sqrt(T)
@@ -399,6 +422,14 @@ def bs_greeks_arrays(S_array, K, T, r, sigma, option_type='call'):
 #Greek arrays vs S for coarse and fine binomial grids ----
 def binomial_greeks_arrays_vs_S(S_min, S_max, K, T, r, sigma,
                                 N_coarse=100, N_fine=300, option_type='call', vol_bump=1e-3):
+    """
+    Compute Delta, Gamma, and Vega across a range of spot prices using two
+    tree resolutions (coarse and fine) for comparison.
+
+    Returns an 8-tuple:
+      (S_grid_coarse, delta_c, gamma_c, vega_c,
+       S_grid_fine,   delta_f, gamma_f, vega_f)
+    """
     # Grids
     S_grid_coarse = np.linspace(S_min, S_max, N_coarse)
     S_grid_fine = np.linspace(S_min, S_max, N_fine)
@@ -424,10 +455,14 @@ def binomial_greeks_arrays_vs_S(S_min, S_max, K, T, r, sigma,
     return (S_grid_coarse, np.array(delta_c), np.array(gamma_c), np.array(vega_c),
             S_grid_fine, np.array(delta_f), np.array(gamma_f), np.array(vega_f))
 
-#Plotting function
 def plot_binomial_greeks_vs_bs(S_min, S_max, K, T, r, sigma,
                                N_coarse=100, N_fine=300, option_type='call', vol_bump=1e-3):
-  
+    """
+    Three-panel figure comparing binomial tree Greeks (coarse and fine grids)
+    against closed-form BSM values across the spot-price range [S_min, S_max].
+
+    Panels: Delta vs S, Gamma vs S, Vega vs S.
+    """
     #Compute Greeks arrays
     S_c, d_c, g_c, v_c, S_f, d_f, g_f, v_f = binomial_greeks_arrays_vs_S(
         S_min, S_max, K, T, r, sigma,

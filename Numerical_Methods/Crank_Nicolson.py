@@ -171,8 +171,6 @@ def black_scholes_price(S, K, T, r, sigma, option_type="call"):
     else:
         raise ValueError("option_type must be 'call' or 'put'")
 
-def CN_convergence_analysis(): 
-    return
 # ----------------------------------------------------------------------
 # Heatmap plotting
 # ----------------------------------------------------------------------
@@ -372,8 +370,14 @@ def bs_greeks_arrays(S_grid, K, T, r, sigma, option_type="call"):
 # ------------------------------------------
 def cn_price_t0_curve(option_type, K, T, r, sigma, n_space, n_time, S_min, S_max):
     """
-    Returns:
-        S_grid (M+1,), V0 (M+1,) where V0 is CN price at t=0 on S_grid
+    Run the Crank–Nicolson solver and return the option value at t=0.
+
+    Returns
+    -------
+    S_grid : ndarray, shape (n_space+1,)
+        Asset-price grid.
+    V0 : ndarray, shape (n_space+1,)
+        Option value at t=0 on that grid.
     """
     option_df = crank_nicolson_bs(
         option_type=option_type,
